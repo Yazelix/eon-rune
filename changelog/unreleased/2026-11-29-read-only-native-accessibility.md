@@ -1,0 +1,1 @@
+- Native accessibility supports read-only viewport clipping, caller-owned scroll metadata, and explicit selection and expansion. Clipped items keep their identity and actions when they move out of view.

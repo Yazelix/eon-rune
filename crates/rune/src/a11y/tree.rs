@@ -41,6 +41,7 @@ struct Stamp {
     commits: u64,
     live_texts: u64,
     scrolls: u64,
+    clip_geometry: Option<u64>,
     text_fills: u64,
     text_settled: u64,
     focus: u64,
@@ -173,6 +174,8 @@ pub(super) struct Walk {
     /// Vertical window-space clip band from clipping/scrolling ancestors, for a long field's
     /// drawn-line geometry.
     pub(super) clip_y: [f32; 2],
+    /// Unrounded AX viewport intersection in window points, including an active empty clip.
+    pub(super) clip: Option<AkRect>,
     /// Inside a secure ancestor: descendants are omitted so a secure container never leaks its
     /// children's text into the tree.
     secure: bool,
@@ -460,24 +463,35 @@ impl RuntimeCore {
             cur = self.tree.nodes[p].parent;
         }
         let mut w = Walk { clip_y: [0.0, self.viewport.1], ..Walk::default() };
-        for p in ancs.into_iter().rev() {
-            let pn = &self.tree.nodes[p];
-            if !self.allowed(p) || self.subtree_exiting(p) {
-                w.delegated_a11y = false;
-            } else if !pn.a11y.disabled && pn.handlers.get().is_some_and(|h| h.on_a11y_action.is_some()) {
-                w.delegated_a11y = true;
-            }
-            if pn.vis.clip.is_some() || pn.scroll.is_some() {
-                let pr = self.paint.drawn[p];
-                w.clip_y = [w.clip_y[0].max(pr[1]), w.clip_y[1].min(pr[1] + pr[3].max(0.0))];
-            }
-            if let Some(st) = self.scroll.scrolls.get(&pn.id) {
-                let [x, y] = self.content_to_window(p, [st.drawn_x, st.drawn.y()]);
-                w.shift = [w.shift[0] + x, w.shift[1] + y];
-                w.scrolled = true;
-            }
-        }
+        for p in ancs.into_iter().rev() { self.a11y_enter(p, &mut w); }
         w
+    }
+
+    fn a11y_scroll_shift(&self, i: usize) -> Option<[f32; 2]> {
+        let st = self.scroll.scrolls.get(&self.tree.nodes[i].id)?;
+        Some(self.content_to_window(i, [st.drawn_x, st.drawn.y()]))
+    }
+
+    fn a11y_enter(&self, p: usize, w: &mut Walk) {
+        let pn = &self.tree.nodes[p];
+        if !self.allowed(p) || self.subtree_exiting(p) {
+            w.delegated_a11y = false;
+        } else if !pn.a11y.disabled && pn.handlers.get().is_some_and(|h| h.on_a11y_action.is_some()) {
+            w.delegated_a11y = true;
+        }
+        let pr = self.paint.drawn[p];
+        if pn.vis.clip.is_some() || pn.scroll.is_some() {
+            w.clip_y = [w.clip_y[0].max(pr[1]), w.clip_y[1].min(pr[1] + pr[3].max(0.0))];
+        }
+        if pn.a11y.more.as_deref().is_some_and(|m| m.clip) {
+            let [x, y, width, height] = pr.map(f64::from);
+            let viewport = AkRect::from_origin_size((x, y), (width.max(0.0), height.max(0.0)));
+            w.clip = Some(w.clip.map_or(viewport, |r| r.intersect(viewport)));
+        }
+        if let Some([x, y]) = self.a11y_scroll_shift(p) {
+            w.shift = [w.shift[0] + x, w.shift[1] + y];
+            w.scrolled = true;
+        }
     }
 
     /// The node holding keyboard focus, when it is in the sent tree.
@@ -519,7 +533,25 @@ impl RuntimeCore {
         }
         let mut text_fills = 0u64;
         let mut text_settled = 0u64;
-        for n in &self.tree.nodes {
+        let mut clip_root = None;
+        let mut clip_geometry = None;
+        for (i, n) in self.tree.nodes.iter().enumerate() {
+            // In preorder, the first parent before the viewport ends its subtree.
+            if clip_root.is_some_and(|root| n.parent.is_none_or(|p| p < root)) { clip_root = None; }
+            if clip_root.is_none() && n.a11y.more.as_deref().is_some_and(|m| m.clip) { clip_root = Some(i); }
+            if let Some(root) = clip_root {
+                let h = clip_geometry.get_or_insert(0);
+                for v in self.paint.drawn[i].into_iter().chain(self.paint.drawn_scale.get(i).copied()) {
+                    *h = mix(*h, u64::from(v.to_bits()));
+                }
+                // Outside the viewport, only its ancestors' scroll transforms affect its clip.
+                let ancestors = std::iter::successors(Some(i), |&p| {
+                    if i == root { self.tree.nodes[p].parent } else { None }
+                });
+                for v in ancestors.filter_map(|p| self.a11y_scroll_shift(p)).flatten() {
+                    *h = mix(*h, u64::from(v.to_bits()));
+                }
+            }
             if n.is_secure() { continue; }
             if let Some(tl) = &n.text_layout {
                 if n.input.is_some() {
@@ -535,6 +567,7 @@ impl RuntimeCore {
             commits: self.commit.commits,
             live_texts: self.frame.live_text_gen,
             scrolls,
+            clip_geometry,
             text_fills,
             text_settled,
             focus,
@@ -607,24 +640,8 @@ impl RuntimeCore {
         for i in 0..n_nodes {
             let n = &self.tree.nodes[i];
             let up = n.parent.map_or(root_walk, |p| walk[p]);
-            let mut w = Walk { slot: up.slot, gone: up.gone || up.secure, modal_gone: up.modal_gone, shift: up.shift, scrolled: up.scrolled, clip_y: up.clip_y, secure: up.secure || n.is_secure(), delegated_a11y: up.delegated_a11y };
-            if let Some(p) = n.parent {
-                let pn = &self.tree.nodes[p];
-                if !self.allowed(p) || self.subtree_exiting(p) {
-                    w.delegated_a11y = false;
-                } else if !pn.a11y.disabled && pn.handlers.get().is_some_and(|h| h.on_a11y_action.is_some()) {
-                    w.delegated_a11y = true;
-                }
-                if pn.vis.clip.is_some() || pn.scroll.is_some() {
-                    let pr = self.paint.drawn[p];
-                    w.clip_y = [w.clip_y[0].max(pr[1]), w.clip_y[1].min(pr[1] + pr[3].max(0.0))];
-                }
-                if let Some(st) = self.scroll.scrolls.get(&pn.id) {
-                    let [x, y] = self.content_to_window(p, [st.drawn_x, st.drawn.y()]);
-                    w.shift = [w.shift[0] + x, w.shift[1] + y];
-                    w.scrolled = true;
-                }
-            }
+            let mut w = Walk { gone: up.gone || up.secure, secure: up.secure || n.is_secure(), ..up };
+            if let Some(p) = n.parent { self.a11y_enter(p, &mut w); }
             if !w.gone {
                 w.gone = n.is_moved_stub() || n.a11y.hidden || n.vis.opacity <= 0.01 || self.is_exiting(n.id)
                     || !self.scene.contains(n.id);
