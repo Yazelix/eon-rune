@@ -162,6 +162,14 @@ pub(crate) struct A11yMore {
     pub selected: Option<bool>,
     /// `El::a11y_expanded`.
     pub expanded: Option<bool>,
+    /// `El::a11y_actions`.
+    pub actions: Option<[bool; 2]>,
+    /// `El::a11y_omit_bounds`.
+    pub omit_bounds: bool,
+    /// `El::a11y_focused`.
+    pub focused: bool,
+    /// `El::a11y_modal`.
+    pub modal: bool,
 }
 
 /// Accessibility state beyond role and label (`El::level`, `El::expanded`, `El::secure`, and
@@ -481,8 +489,7 @@ impl El {
         self.cold_mut().a11y.more().scroll_y = (values.into_iter().all(f64::is_finite) && min <= max).then_some(values);
         self
     }
-    /// Report a selectable item's state to native AccessKit, overriding focus-group selection.
-    /// Non-selectable roles, such as `"button"`, ignore this setting.
+    /// Report a selectable item's or button's state to native AccessKit, overriding focus-group selection.
     pub fn a11y_selected(mut self, selected: bool) -> Self {
         self.cold_mut().a11y.more().selected = Some(selected);
         self
@@ -493,6 +500,34 @@ impl El {
         self.cold_mut().a11y.more().expanded = Some(expanded);
         self
     }
+    /// Override the native AccessKit actions of this element. Click and Focus go to an
+    /// enclosing `on_a11y_action` without changing pointer or keyboard input. An empty slice
+    /// leaves no element actions. Other actions in the slice are ignored.
+    pub fn a11y_actions(mut self, actions: &[accesskit::Action]) -> Self {
+        self.cold_mut().a11y.more().actions = Some(crate::a11y::actions::EXPLICIT.map(|action| actions.contains(&action)));
+        self
+    }
+
+    /// Leave this node's bounds out of the native AccessKit tree. Children keep their bounds.
+    pub fn a11y_omit_bounds(mut self) -> Self {
+        self.cold_mut().a11y.more().omit_bounds = true;
+        self
+    }
+
+    /// Mark the native AccessKit focus target without moving keyboard focus. The first
+    /// reachable marked node wins. Without one, the tree follows Rune's keyboard focus.
+    pub fn a11y_focused(mut self) -> Self {
+        self.cold_mut().a11y.more().focused = true;
+        self
+    }
+
+    /// Mark this node as modal in native AccessKit. The caller owns input capture and hiding
+    /// background semantics. Use `modal_trap` for a Rune-owned input trap.
+    pub fn a11y_modal(mut self) -> Self {
+        self.cold_mut().a11y.more().modal = true;
+        self
+    }
+
     /// Leave this element and everything inside it out of the accessibility tree: decoration,
     /// or a duplicate of what another element already says. It still draws and takes input.
     pub fn a11y_hidden(mut self) -> Self {

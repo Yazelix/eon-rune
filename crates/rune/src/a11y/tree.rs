@@ -66,6 +66,7 @@ pub(crate) struct A11yTree {
     /// without rebuilding the field node or copying its value.
     long_fields: Vec<usize>,
     stamp: Option<Stamp>,
+    proxy_focus: Option<AkId>,
     /// The next update must hold the whole tree (activation, or the adapter asked again).
     full: bool,
     /// First activation found the runtime out of date (or unbuilt), so one covered wake must
@@ -204,6 +205,7 @@ struct Found {
     /// (parent slot, child id) in tree order.
     kids: Vec<(usize, AkId)>,
     focus: AkId,
+    proxy_focus: Option<AkId>,
     scrollers: Vec<(usize, Walk)>,
     long_fields: Vec<(usize, Walk, u64)>,
     /// Live roots omitted solely because an open modal hides them: `(ak_id, live_sig)`.
@@ -245,6 +247,7 @@ impl RuntimeCore {
         tree.stamp = None;
         if first && stale { tree.activation_build = true; }
         name.clone_into(&mut tree.name);
+        if self.a11y_view_changed() { self.invalidate(); }
     }
 
     /// Whether first activation still owes one view build while covered.
@@ -260,7 +263,16 @@ impl RuntimeCore {
     }
 
     /// Nobody listens any more: drop the tree and stop building it.
-    pub(crate) fn a11y_deactivate(&mut self) { self.host.a11y_deactivate(); }
+    pub(crate) fn a11y_deactivate(&mut self) {
+        if self.host.a11y().is_none() { return; }
+        self.host.a11y_deactivate();
+        self.clear_a11y_proxy_actions();
+        if self.a11y_view_changed() { self.invalidate(); }
+    }
+
+    pub(crate) fn a11y_view_changed(&self) -> bool {
+        self.commit.a11y_view.is_some_and(|seen| seen != self.host.a11y().is_some())
+    }
 
     /// Whether live region `id` is temporarily muted after returning unchanged from behind a modal.
     pub(super) fn a11y_live_muted(&self, id: AkId) -> bool {
@@ -274,7 +286,7 @@ impl RuntimeCore {
     /// The update to send the adapter, when the tree is active and something it shows changed
     /// since the last one. `None` before the first frame has laid anything out.
     pub(crate) fn a11y_update(&mut self) -> Option<TreeUpdate> {
-        if self.host.a11y().is_none() || self.paint.drawn.len() != self.tree.nodes.len() || self.tree.nodes.is_empty() { return None; }
+        if self.host.a11y().is_none() || self.a11y_view_changed() || self.paint.drawn.len() != self.tree.nodes.len() || self.tree.nodes.is_empty() { return None; }
         let stamp = self.a11y_stamp();
         let tree = self.host.a11y()?;
         if !tree.full && !tree.held && tree.stamp.as_ref() == Some(&stamp) { return None; }
@@ -362,6 +374,7 @@ impl RuntimeCore {
             structure |= tree.sent.len() != before;
             tree.changes = Changes { structure, moved };
             tree.scrollers = found.scrollers;
+            tree.proxy_focus = found.proxy_focus;
             tree.long_fields = found.long_fields.iter().map(|&(i, _, _)| i).collect();
             TreeUpdate { nodes: out, tree: full.then(|| self.a11y_info()), tree_id: TreeId::ROOT, focus: found.focus }
         };
@@ -494,8 +507,9 @@ impl RuntimeCore {
         }
     }
 
-    /// The node holding keyboard focus, when it is in the sent tree.
+    /// The accessibility focus in the sent tree.
     fn a11y_focus_now(&self) -> AkId {
+        if let Some(id) = self.host.a11y().and_then(|t| t.proxy_focus) { return id; }
         let Some(i) = self.focused_index() else { return ROOT };
         let n = &self.tree.nodes[i];
         let id = self.link_focus().filter(|&k| n.text.as_ref().is_some_and(|t| k < t.cold.links.len()))
@@ -586,7 +600,9 @@ impl RuntimeCore {
     fn a11y_repeats_control(&self, i: usize, slot: &Slot, spoken: &mut rustc_hash::FxHashMap<usize, Option<String>>) -> bool {
         let Some(c) = slot.element.filter(|_| crate::a11y::roles::leaf_control(slot.role)) else { return false };
         let n = &self.tree.nodes[i];
-        if n.is_secure() || n.input.is_some() || self.can_focus(i) || n.handlers.get().is_some_and(|h| h.has_primary()) { return false; }
+        if n.is_secure() || n.input.is_some() || self.can_focus(i) || n.handlers.get().is_some_and(|h| h.has_primary())
+            || n.a11y.more.as_deref().is_some_and(|m| m.focused || m.actions.is_some_and(|bits| bits.contains(&true)))
+        { return false; }
         let Some(name) = spoken.entry(c).or_insert_with(|| self.a11y_control_words(c, slot.role)).as_deref() else { return false };
         match n.text.as_deref() {
             Some(t) => {
@@ -621,6 +637,7 @@ impl RuntimeCore {
         let mut long_fields = Vec::new();
         let mut modal_hidden_live = Vec::new();
         let mut focus = ROOT;
+        let mut proxy_focus = None;
         let focused = self.focused_index();
         let content = self.a11y_content_prints();
         let mut spoken = rustc_hash::FxHashMap::default();
@@ -685,6 +702,9 @@ impl RuntimeCore {
                     }
                 }
                 kids.push((w.slot, id));
+                if n.a11y.more.as_deref().is_some_and(|m| m.focused) && self.allowed(i) && !n.inert {
+                    proxy_focus.get_or_insert(id);
+                }
                 if focused == Some(i) {
                     focus = self.link_focus().filter(|&k| n.text.as_ref().is_some_and(|t| k < t.cold.links.len()))
                         .map_or(id, |k| link_id(n.id, k));
@@ -706,7 +726,7 @@ impl RuntimeCore {
         for (k, s) in slots.iter_mut().enumerate() {
             s.print = mix(mix(s.print, kid_prints[k]), s.set_size.map_or(0, |(n, _)| n as u64 + 1));
         }
-        Found { slots, kids, focus, scrollers, long_fields, modal_hidden_live }
+        Found { slots, kids, focus: proxy_focus.unwrap_or(focus), proxy_focus, scrollers, long_fields, modal_hidden_live }
     }
 
     /// The nodes of `found` whose `changed` flag is set, built, with their lines and links:

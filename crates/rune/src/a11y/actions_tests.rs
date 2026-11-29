@@ -783,3 +783,94 @@ fn delegated_a11y_action_mirrors_and_dispatches_on_web() {
     rt.frame(0.016);
     assert_eq!(rt.state.log, vec![("o1".to_owned(), Ak::Click), ("t1".to_owned(), Ak::Click)]);
 }
+
+#[test]
+fn proxy_a11y_actions_delegate_without_taking_pointer_or_keyboard_focus() {
+    #[derive(Default)]
+    struct State {
+        clipped: bool,
+        covered: bool,
+        presses: u8,
+        actions: Vec<(String, Ak)>,
+    }
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        let root = col().size(220.0, 140.0)
+            .on_press(|s: &mut State| s.presses += 1)
+            .on_a11y_action(|s: &mut State, key, action, _| {
+                s.actions.push((key.into(), action));
+                true
+            })
+            .children(["button", "link", "tab"].map(|role| {
+                let actions = if s.clipped { &[Ak::Focus][..] } else { &[Ak::Click, Ak::Focus][..] };
+                el().role(role).key(role).label(role).size(60.0, 22.0).a11y_actions(actions)
+            }))
+            .child(el().key("native").role("button").label("Native").size(60.0, 22.0).focusable(true))
+            .child(el().key("empty").role("tab").label("Empty").size(60.0, 22.0).a11y_actions(&[]));
+        if s.covered {
+            root.child(el().key("modal").role("dialog").size(60.0, 22.0).modal_trap())
+        } else {
+            root
+        }
+    }
+    let mut rt = Runtime::new(State::default(), view, (220.0, 140.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let tree = rt.accessibility_tree();
+    for key in ["button", "link", "tab"] {
+        let node = node_by_key(&tree, key);
+        assert!(node.supports_action(Ak::Click) && node.supports_action(Ak::Focus), "{key}");
+        assert!(rt.accessibility_action(key, Ak::Focus, None));
+        assert!(rt.accessibility_action(key, Ak::Click, None));
+        assert!(!rt.accessibility_action(key, Ak::ScrollIntoView, None));
+    }
+    assert!(!node_by_key(&tree, "empty").supports_action(Ak::Click));
+    assert!(!rt.accessibility_action("empty", Ak::Click, None));
+    rt.frame(0.0);
+    assert_eq!(rt.state.actions.len(), 6);
+    assert_eq!(rt.state.actions[0], ("button".into(), Ak::Focus));
+    assert_eq!(rt.state.actions[3], ("link".into(), Ak::Click));
+
+    let (x, y) = rt.find("button").unwrap();
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.0);
+    assert_eq!(rt.state.presses, 1);
+    rt.key(crate::edit::KeyEvent { key: crate::edit::Key::Tab, mods: Default::default() });
+    rt.frame(0.0);
+    assert_eq!(rt.presented_focus_key(), Some("native"));
+
+    let stale = tree.nodes.iter().find(|(_, n)| n.author_id() == Some("tab")).unwrap().0;
+    let click = ActionRequest { action: Ak::Click, target_tree: TreeId::ROOT, target_node: stale, data: None };
+    let mut link = crate::AccessibilityLink::new();
+    for (in_runtime, reactivate) in [(false, true), (true, false), (true, true)] {
+        link.activate();
+        assert!(link.service(&mut rt, "Window").is_some());
+        accesskit::ActionHandler::do_action(&mut super::Actions(link.shared.clone()), click.clone());
+        if in_runtime { assert!(link.receive_core(rt.core_mut(), "Window")); }
+        accesskit::DeactivationHandler::deactivate_accessibility(&mut super::Deactivation(link.shared.clone()));
+        if reactivate {
+            link.activate();
+            accesskit::ActivationHandler::request_initial_tree(&mut super::Activation(link.shared.clone()));
+        }
+        link.receive_core(rt.core_mut(), "Window");
+        rt.frame(0.0);
+        assert_eq!(rt.state.actions.len(), 6, "stale click: in_runtime={in_runtime}, reactivate={reactivate}");
+    }
+
+    rt.update(|s, _| s.clipped = true);
+    rt.frame(0.0);
+    assert!(!rt.a11y_action(&click));
+    let id = super::tree::split_id(stale).0;
+    let (core, mut app) = rt.split_mut();
+    let path = core.tree.nodes.iter().find(|n| n.id == id).unwrap().path.clone();
+    assert!(!core.run_a11y(&mut app, path, super::actions::A11yAct::Delegate {
+        target_key: "tab".into(), action: Ak::Click, proxy: Some(id),
+    }, &mut crate::Tx::default()));
+    assert!(rt.accessibility_action("tab", Ak::Focus, None));
+    rt.frame(0.0);
+    assert_eq!(rt.state.actions.last(), Some(&("tab".into(), Ak::Focus)));
+
+    rt.update(|s, _| s.covered = true);
+    rt.frame(0.0);
+    assert!(!rt.a11y_action(&ActionRequest { action: Ak::Focus, ..click }));
+}

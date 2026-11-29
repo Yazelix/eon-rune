@@ -82,6 +82,7 @@ impl RuntimeCore {
                 m.row_count, m.column_count, m.row_index, m.column_index).hash(&mut h);
             (m.multiselectable, m.required, m.has_popup, m.orientation).hash(&mut h);
             (m.clip, m.scroll_y.map(|v| v.map(f64::to_bits)), m.selected, m.expanded).hash(&mut h);
+            (m.actions, m.omit_bounds, m.modal, m.actions.is_some() && w.delegated_a11y).hash(&mut h);
             [m.labelled_by.as_deref(), m.described_by.as_deref()].map(|k| k.and_then(|k| self.a11y_keyed(i, k)).map(|j| self.a11y_words(j))).hash(&mut h);
             if let Some(r) = m.range { [r.value, r.min, r.max, r.step.unwrap_or(f64::NAN)].map(f64::to_bits).hash(&mut h); }
             self.a11y_active_descendant(i).map(|j| self.tree.nodes[j].id.0).hash(&mut h);
@@ -308,9 +309,10 @@ impl RuntimeCore {
         if let Some(c) = checked {
             node.set_toggled(match c { Checked::False => Toggled::False, Checked::True => Toggled::True, Checked::Mixed => Toggled::Mixed });
         }
-        if roles::selectable_item(role)
-            && let Some(selected) = more.and_then(|m| m.selected)
-                .or_else(|| (n.focus.selected || self.focus_group(i).is_some()).then_some(n.focus.selected))
+        let selectable = roles::selectable_item(role);
+        if let Some(selected) = more.and_then(|m| m.selected)
+            .filter(|_| selectable || matches!(role, Role::Button | Role::DefaultButton))
+            .or_else(|| (selectable && (n.focus.selected || self.focus_group(i).is_some())).then_some(n.focus.selected))
         { node.set_selected(selected); }
         let live = n.a11y.live.or_else(|| roles::default_live(n.role));
         match live {
@@ -321,7 +323,7 @@ impl RuntimeCore {
             Some(crate::LiveRegion::Off) => node.set_live(Live::Off),
             None => {}
         }
-        if modal { node.set_modal(); }
+        if modal || more.is_some_and(|m| m.modal) { node.set_modal(); }
         if !enabled { node.set_disabled(); }
         // Bounds: a scroll viewport's own box sits in the space its offset moves.
         let mut shift = w.shift;
@@ -343,7 +345,18 @@ impl RuntimeCore {
             node.set_scroll_y_min(min);
             node.set_scroll_y_max(max);
         }
-        if let Some(bounds) = w.clip_bounds(rect(self.paint.drawn[i], shift), shift) { node.set_bounds(bounds); }
+        if !more.is_some_and(|m| m.omit_bounds)
+            && let Some(bounds) = w.clip_bounds(rect(self.paint.drawn[i], shift), shift)
+        { node.set_bounds(bounds); }
+        if let Some(input) = input { self.a11y_input(i, input, &mut node); }
+        if let Some(bits) = more.and_then(|m| m.actions) {
+            if actionable && w.delegated_a11y {
+                for (action, enabled) in super::actions::EXPLICIT.into_iter().zip(bits) {
+                    if enabled { node.add_action(action); }
+                }
+            }
+            return node;
+        }
         // A disabled-but-focusable control (`El::aria_disabled`) can still take assistive focus
         // while activation actions stay gated behind `actionable`.
         if focusable && !n.inert && self.allowed(i) {
@@ -382,7 +395,6 @@ impl RuntimeCore {
             }
         }
         if w.scrolled { node.add_action(Ak::ScrollIntoView); }
-        if let Some(input) = input { self.a11y_input(i, input, &mut node); }
         node
     }
 
@@ -420,7 +432,7 @@ impl RuntimeCore {
 
     /// Whether node `j` appears in the accessibility tree (not hidden, exiting, unmounted,
     /// transparent, inside a secure ancestor, occluded by a modal, or role-omitted).
-    fn a11y_in_tree(&self, j: usize) -> bool {
+    pub(super) fn a11y_in_tree(&self, j: usize) -> bool {
         let n = &self.tree.nodes[j];
         if n.is_moved_stub() || n.a11y.hidden || n.vis.opacity <= 0.01 || self.is_exiting(n.id) || !self.scene.contains(n.id) {
             return false;

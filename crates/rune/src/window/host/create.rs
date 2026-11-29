@@ -38,6 +38,8 @@ impl Host {
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(unused_variables))]
     pub(in crate::window) fn try_create(&mut self, event_loop: &ActiveEventLoop, token: Option<String>, focus: bool) -> Result<(), String> {
         self.gpu_failure.observe(self.gpu.as_ref().map(|(gpu, _)| gpu.as_ref()))?;
+        // A new surface must build its first view without the previous adapter’s tree.
+        self.app.rt_mut().a11y_deactivate();
         // A released window reopens at the height its content reached while it was gone.
         crate::marks::mark("window.create");
         let built = self.shown && self.build_for_show();

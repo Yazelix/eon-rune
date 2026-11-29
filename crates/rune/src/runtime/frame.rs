@@ -149,13 +149,13 @@ impl RuntimeCore {
     /// not rebuild the view while covered even with an assistive client attached; the tree
     /// catches up in one frame when the window uncovers. Three exceptions still build at once,
     /// without drawing or motion: an assistive client's own action (handled by `hidden_wake`
-    /// via pending input), the window's first activation when out of date, and a programmatic
+    /// via pending input), initial activation or a change the view reads, and a programmatic
     /// focus request (`Tx::focus`, `Tx::focus_when_shown`, `Tx::return_focus`, `Tx::blur`).
     /// Returns what `hidden_wake` does.
     pub(crate) fn covered_wake(&mut self, app: &mut dyn AppDriver) -> bool {
         let stale = self.hidden_wake(app);
-        if self.host.a11y.is_some()
-            && (self.a11y_activation_build_pending() || self.has_focus_request())
+        if (self.a11y_view_changed() || self.host.a11y.is_some()
+            && (self.a11y_activation_build_pending() || self.has_focus_request()))
             && (self.needs_commit() || self.commit.commits == 0)
         {
             self.hidden_timer_frame(app);

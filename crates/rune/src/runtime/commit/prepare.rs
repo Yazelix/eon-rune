@@ -63,6 +63,8 @@ impl RuntimeCore {
         let (mut virtual_culled, mut virtual_inputs, mut stats, mut key_warnings) = (HashSet::default(), HashMap::default(), FrameStats::default(), None);
         let m = Measurement {
             app,
+            a11y_active: false,
+            a11y_view: None,
             env: self.env,
             viewport: size,
             fit_height: false,
