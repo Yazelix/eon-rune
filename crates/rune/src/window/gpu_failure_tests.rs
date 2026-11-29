@@ -67,8 +67,10 @@ fn a_recovering_window_wakes_only_on_its_devices_loss() {
     for _ in 0..2 {
         Policy::Recover.bind_device_loss(&gpu, &mut renderer, &owner);
     }
+    assert!(Policy::Recover.admits_present(&gpu));
     gpu.failure.record("uncaptured validation error".into());
     assert_eq!(wakes.load(Ordering::Relaxed), 0);
+    assert!(Policy::Recover.admits_present(&gpu));
 
     gpu.device.destroy();
     rune_gpu::health::poll(&gpu.device, wgpu::PollType::Poll).ok();
@@ -79,4 +81,5 @@ fn a_recovering_window_wakes_only_on_its_devices_loss() {
     let late = Arc::new(crate::app::SharedCore::default());
     Policy::Recover.bind_device_loss(&gpu, &mut renderer, &late);
     assert!(late.take_window().woken);
+    assert!(!Policy::Recover.admits_present(&gpu), "a lost device must not submit or present");
 }

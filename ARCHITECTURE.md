@@ -80,6 +80,8 @@ In a native app, `crates/rune/src/window/event_loop.rs` owns the `winit` event l
 4. **Motion and paint (`step_motion` → `build`)**: `RuntimeCore::step_motion` (`crates/rune/src/runtime/frame/motion.rs`) advances `rune_motion::Scene`, growth stacks (`step_growth`), scroll momentum (`step_scroll`), reveals, and text flights, then runs `self.build()` (`crates/rune/src/runtime/paint/build/`) to emit the flat `Vec<Instance>` stream and hit-test lists. Every `Instance` is a 128-byte `#[repr(C)]` `Pod` record in device pixels (`crates/rune/src/render/instance.rs`).
 5. **GPU render and present**: `crates/rune/src/render/` uploads dirty glyph-atlas pages, image-atlas regions, and instance/uniform buffers via `rune-staging`, encodes any isolated layers, backdrop blurs, native video surfaces, or custom `Compositor` passes, submits the command buffer, and presents to the swap chain (or reads back pixels in headless mode).
 
+A native window checks its device-loss signal before submission and before winit's `pre_present_notify`. On Wayland, winit can withhold `RedrawRequested` while it waits for a compositor frame callback. A visible Recover window on Wayland paints at the end of a turn while its device is lost or its replacement has not yet presented, once no backoff is pending.
+
 ## State ownership
 
 ### Type-erased `RuntimeCore` inside `Runtime<S>`

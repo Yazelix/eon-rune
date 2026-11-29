@@ -6,6 +6,60 @@ use crate::time::Instant;
 const MS: Duration = Duration::from_millis(1);
 
 #[test]
+fn recovery_paint_is_due_without_a_redraw() {
+    use crate::window::surface::SurfaceRetries;
+
+    let now = crate::time::now();
+    let mut backoff = Backoff::default();
+    let mut retries = SurfaceRetries::default();
+    let due = now + 100 * MS;
+    backoff.step(BackoffEvent::At(due));
+    for (lost, at, paint) in [
+        (false, due, false),
+        (true, due - MS, false),
+        (true, due, true),
+    ] {
+        assert_eq!(retries.recovery_paint_due(lost, backoff.waiting(at)), paint, "lost={lost}, at={at:?}");
+    }
+
+    retries.attempt(due, crate::gpu::fallback::Policy::Automatic, true);
+    assert!(retries.recovery_paint_due(false, backoff.waiting(due)), "a failed replacement may have no GPU");
+    for missed in [Missed::Timeout, Missed::Occluded, Missed::Outdated] {
+        backoff.step(BackoffEvent::Missed { missed, paced: false, now: due });
+        assert!(!retries.recovery_paint_due(false, backoff.waiting(due)));
+        let Some(retry) = backoff.deadline() else { panic!("miss needs a retry"); };
+        assert!(retries.recovery_paint_due(false, backoff.waiting(retry)));
+    }
+    retries.note_presented();
+    backoff.step(BackoffEvent::Presented);
+    assert!(!retries.recovery_paint_due(false, backoff.waiting(due)));
+}
+
+#[test]
+fn recovery_paint_requires_an_eligible_window_and_a_due_retry() {
+    use crate::window::{gpu_failure::Policy::{Recover, Terminal}, host::any_host::recovery_paint_eligible, state::{Cover, Life}};
+    let mut shown = Life::default();
+    shown.show();
+    let mut covered = shown;
+    covered.cover(Cover::Surface, true);
+    let terminal = Terminal(Default::default());
+    for (wayland, life, exiting, policy, cpu, due, minimized, expected) in [
+        (true, shown, false, &Recover, false, true, false, true),
+        (false, shown, false, &Recover, false, true, false, false),
+        (true, covered, false, &Recover, false, true, false, false),
+        (true, Life::Hidden { at: 0 }, false, &Recover, false, true, false, false),
+        (true, Life::Finished, false, &Recover, false, true, false, false),
+        (true, shown, true, &Recover, false, true, false, false),
+        (true, shown, false, &terminal, false, true, false, false),
+        (true, shown, false, &Recover, true, true, false, false),
+        (true, shown, false, &Recover, false, false, false, false),
+        (true, shown, false, &Recover, false, true, true, false),
+    ] {
+        assert_eq!(recovery_paint_eligible(wayland, life, policy, cpu, || exiting, || due, || minimized), expected);
+    }
+}
+
+#[test]
 fn an_occluded_miss_backs_off_until_a_frame_presents() {
     let t0 = crate::time::now();
     let mut backoff = Backoff::default();

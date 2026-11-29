@@ -61,6 +61,10 @@ impl Policy {
         matches!(self, Self::Failed) || self.reason(Some(gpu)).is_some()
     }
 
+    pub(in crate::window) fn admits_present(&self, gpu: &Gpu) -> bool {
+        !gpu.loss.is_lost() && !self.failed_on(gpu)
+    }
+
     pub(crate) fn reason(&self, gpu: Option<&Gpu>) -> Option<String> {
         let Self::Terminal(latch) = self else { return None };
         latch.message().or_else(|| gpu.and_then(|gpu| {

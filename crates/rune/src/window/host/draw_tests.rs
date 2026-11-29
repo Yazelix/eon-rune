@@ -2,8 +2,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::super::render::{finalize_present_retries, should_commit_rebind};
-use super::{LostPresent, MissState, apply_lost_present_core, apply_missed_core};
+use super::super::render::{LostPresent, apply_lost_present_core, should_commit_rebind};
+use super::{MissState, apply_missed_core};
 use crate::app::Shared;
 use crate::frame::clock::FrameClock;
 use crate::frame::encoded::FrameReports;
@@ -383,7 +383,6 @@ fn cursor_moved_skips_redraw_within_same_hovered_row_and_keeps_quiet_timer_and_l
 fn lost_device_during_present_keeps_retry_count_backs_off_and_gives_up_after_surface_tries() {
     use std::time::Duration;
     use crate::gpu::fallback::{FORGIVE_LOSS, GpuMode, Policy};
-    use crate::render::Gpu;
     use crate::window::surface::win::{SURFACE_BACKOFF, SURFACE_TRIES, SurfaceRetries, SurfaceStep};
 
     let mut now = crate::time::now();
@@ -392,20 +391,8 @@ fn lost_device_during_present_keeps_retry_count_backs_off_and_gives_up_after_sur
     let mut retries = SurfaceRetries::default();
     let mut idle = false;
 
-    let make_lost_gpu = || -> Option<Gpu> {
-        let gpu = Gpu::try_new(Gpu::instance(), None).ok()?;
-        assert!(!gpu.is_lost());
-        gpu.device.destroy();
-        gpu.device.poll(wgpu::PollType::wait_indefinitely()).ok();
-        assert!(gpu.is_lost(), "a destroyed device must report is_lost()");
-        Some(gpu)
-    };
-
     // 1. Steady-state loss during submit/present: keeps count (0), invalidates surface and
     // presented state, marks idle, reports skipped, and arms a non-zero backoff.
-    let lost_gpu = make_lost_gpu();
-    let is_lost = lost_gpu.as_ref().map_or(true, Gpu::is_lost);
-    assert!(!finalize_present_retries(is_lost, &mut retries), "a lost present must return false");
     assert_eq!(
         apply_lost_present_core(
             &retries, Policy::Automatic, true,
@@ -418,7 +405,6 @@ fn lost_device_during_present_keeps_retry_count_backs_off_and_gives_up_after_sur
     assert!(idle, "a lost present stops immediate redraws until backoff lapses");
     assert_eq!(host.backoff.deadline(), Some(now + SURFACE_BACKOFF), "first loss backs off by SURFACE_BACKOFF");
     assert_eq!(*outcomes.borrow(), [FrameOutcome::Skipped]);
-    drop(lost_gpu);
 
     // 2. Consecutive lost presents walk Hardware (2 retries -> switch to Software on 3rd) ->
     // Software (2 retries -> GiveUp on 3rd), with growing hardware backoff waits.
@@ -436,9 +422,6 @@ fn lost_device_during_present_keeps_retry_count_backs_off_and_gives_up_after_sur
         }
         host.surface_ok = true;
         idle = false;
-        let gpu = make_lost_gpu();
-        let is_lost = gpu.as_ref().map_or(true, Gpu::is_lost);
-        assert!(!finalize_present_retries(is_lost, &mut retries));
         match apply_lost_present_core(
             &retries, Policy::Automatic, true,
             &mut host.surface_ok, &mut host.presented, &mut host.backoff, &mut host.reports, &mut idle, now,
@@ -453,11 +436,9 @@ fn lost_device_during_present_keeps_retry_count_backs_off_and_gives_up_after_sur
             LostPresent::GiveUp => {
                 assert_eq!(mode, GpuMode::Software, "GiveUp must happen only after exhausting Software");
                 gave_up = true;
-                drop(gpu);
                 break;
             }
         }
-        drop(gpu);
     }
     assert!(gave_up, "consecutive lost presents must terminate with GiveUp instead of spinning forever");
     assert_eq!(switched, 1, "must switch from Hardware to Software exactly once");
@@ -473,7 +454,7 @@ fn lost_device_during_present_keeps_retry_count_backs_off_and_gives_up_after_sur
         SurfaceStep::Replace { mode: GpuMode::Hardware, switched_to_software: false },
     );
     assert_eq!(recovering.failures(t0), 1);
-    assert!(finalize_present_retries(false, &mut recovering));
+    recovering.note_presented();
     assert_eq!(recovering.failures(t0 + Duration::from_secs(10)), 1, "a single healthy frame must not reset losses");
     assert_eq!(recovering.failures(t0 + FORGIVE_LOSS), 0, "one loss is forgiven after 5 minutes");
 }

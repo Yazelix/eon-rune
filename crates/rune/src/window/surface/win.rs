@@ -37,6 +37,8 @@ pub(in crate::window) enum SurfaceStep {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::window) struct SurfaceRetries {
     state: crate::gpu::fallback::LossState,
+    /// A replacement still owes a frame even if the old Wayland callback never completes.
+    needs_present: bool,
 }
 
 /// Losses in one mode within the forgiveness window before falling back or giving up.
@@ -45,9 +47,16 @@ pub(in crate::window) const SURFACE_TRIES: u8 = crate::gpu::fallback::LOSS_LIMIT
 pub(in crate::window) const SURFACE_BACKOFF: Duration = Duration::from_millis(100);
 
 impl SurfaceRetries {
+    pub(in crate::window) fn recovery_paint_due(&self, lost: bool, waiting: bool) -> bool {
+        (self.needs_present || lost) && !waiting
+    }
+
+    pub(in crate::window) fn note_lost(&mut self) { self.needs_present = true; }
+    pub(in crate::window) fn note_presented(&mut self) { self.needs_present = false; }
+
     /// Starts with zero recorded losses in `mode`.
     pub(in crate::window) const fn for_mode(mode: crate::gpu::fallback::GpuMode) -> Self {
-        Self { state: crate::gpu::fallback::LossState::for_mode(mode) }
+        Self { state: crate::gpu::fallback::LossState::for_mode(mode), needs_present: false }
     }
 
     /// Records a loss at `now` and returns whether to replace (and in which mode) or give up.
@@ -57,6 +66,7 @@ impl SurfaceRetries {
         policy: crate::gpu::fallback::Policy,
         software_available: bool,
     ) -> SurfaceStep {
+        self.note_lost();
         let effect = crate::gpu::fallback::step_loss(
             &mut self.state,
             crate::gpu::fallback::LossEvent::Replace { now, policy, software_available },
@@ -71,20 +81,9 @@ impl SurfaceRetries {
         }
     }
 
-    /// When to try again after a replacement that failed at `now`, or None if the next loss
+    /// When to retry after a lost present or failed replacement, or None if the next loss
     /// would exhaust the fallback chain.
     pub(in crate::window) fn retry(
-        &self,
-        now: Instant,
-        policy: crate::gpu::fallback::Policy,
-        software_available: bool,
-    ) -> Option<Instant> {
-        self.state.next_backoff(now, policy, software_available, SURFACE_BACKOFF)
-    }
-
-    /// When to retry after a frame whose device was lost during submission or presentation, or
-    /// None if the next loss at `now` exhausts the fallback chain.
-    pub(in crate::window) fn loss_retry(
         &self,
         now: Instant,
         policy: crate::gpu::fallback::Policy,

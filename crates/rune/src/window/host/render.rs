@@ -4,8 +4,10 @@
 #[cfg(any(target_os = "macos", feature = "frame-profile"))]
 use super::stepping::FrameMove;
 use super::{CompositorFrame, Host};
+use crate::frame::encoded::FrameReports;
 use crate::frame::host_step::{RenderPrep, StepInfo, draw_ui, prepare_gpu_resources_with};
 use crate::time::Instant;
+use crate::window::surface::{Backoff, BackoffEvent, Presented, SurfaceRetries};
 #[cfg(target_os = "windows")]
 use crate::window::win32::{damage, handover};
 
@@ -369,15 +371,15 @@ pub(super) fn submit_and_present_window(
     #[cfg(not(target_os = "macos"))]
     let waits = true;
     let (l, (gpu, renderer)) = (host.win.as_mut()?, host.gpu.as_mut()?);
-    let allowed = || !host.gpu_failure.failed_on(gpu);
+    let allowed = || host.gpu_failure.admits_present(gpu);
     if !allowed() { return None; }
     #[cfg(target_os = "linux")]
     let readback = crate::window::linux::handover::readback(l, gpu, &mut prepared.encoder, &prepared.frame);
     renderer.submit_if(&gpu.queue, prepared.encoder, allowed)?;
-    if !allowed() { return None; }
     profile.mark_submitted();
     crate::marks::mark_once(&FIRST_ENCODED, "frame.first.encoded");
     *encoded = host.frame_reports.stamp();
+    if !allowed() { return None; }
     l.window.pre_present_notify();
     #[cfg(target_os = "macos")]
     {
@@ -438,16 +440,15 @@ pub(super) fn submit_and_present_window(
     }
     // The frame reached the screen only if the device stayed alive through submit, present, and
     // any synchronous wait above; a lost frame must keep `surface_retries` moving toward GiveUp.
-    if !allowed() { return None; }
-    if finalize_present_retries(gpu.is_lost(), &mut l.surface_retries) {
-        #[cfg(target_os = "windows")]
-        l.native.video_layers.drawn(|key| renderer.surface_drew_isolated(key));
-        crate::window::frame_presented();
-        crate::render::gpu_events::presented();
-        #[cfg(target_os = "macos")]
-        if let Some(shadow) = &l.native.shadow { shadow.presented(); }
-        renderer.warm_effects(&gpu.device);
-    }
+    if !allowed() || gpu.is_lost() { return None; }
+    l.surface_retries.note_presented();
+    #[cfg(target_os = "windows")]
+    l.native.video_layers.drawn(|key| renderer.surface_drew_isolated(key));
+    crate::window::frame_presented();
+    crate::render::gpu_events::presented();
+    #[cfg(target_os = "macos")]
+    if let Some(shadow) = &l.native.shadow { shadow.presented(); }
+    renderer.warm_effects(&gpu.device);
     #[cfg(feature = "frame-profile")]
     profile.build_frame(
         host,
@@ -471,15 +472,67 @@ pub(super) fn should_commit_rebind(
     polled.is_ok() && !lost
 }
 
-/// Finalizes post-present status after submission, presentation, and any synchronous GPU wait.
-/// Returns `true` when the device stayed alive; returns `false` when the device was lost.
-/// Following Chromium's `GpuProcessHost::IncrementCrashCount`, a single healthy frame never resets
-/// `surface_retries` — earlier losses decay only through `FORGIVE_LOSS` (1 per 5 minutes).
-pub(super) fn finalize_present_retries(
-    lost: bool,
-    _surface_retries: &mut crate::window::surface::SurfaceRetries,
-) -> bool {
-    !lost
+/// Outcome of settling a frame whose GPU device was lost during submission or presentation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LostPresent {
+    Retry,
+    GiveUp,
+}
+
+/// Window-neutral accounting when `gpu.is_lost()` is already true after `submit_and_present`:
+/// invalidates the surface and cached presentation, marks the host idle, reports a skipped frame,
+/// and either arms a bounded backoff retry or reports `GiveUp` once `SurfaceRetries` is exhausted.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_lost_present_core(
+    surface_retries: &SurfaceRetries,
+    policy: crate::gpu::fallback::Policy,
+    software_available: bool,
+    surface_ok: &mut bool,
+    presented: &mut Option<Presented>,
+    backoff: &mut Backoff,
+    reports: &mut FrameReports,
+    idle: &mut bool,
+    now: Instant,
+) -> LostPresent {
+    *surface_ok = false;
+    *presented = None;
+    *idle = true;
+    reports.skipped(crate::FrameSkip::Surface);
+    match surface_retries.retry(now, policy, software_available) {
+        Some(at) => {
+            let _ = backoff.step(BackoffEvent::At(at));
+            LostPresent::Retry
+        }
+        None => LostPresent::GiveUp,
+    }
+}
+
+impl Host {
+    pub(super) fn lost_present(&mut self, now: Instant) {
+        let Some(l) = &mut self.win else {
+            self.idle = true;
+            self.frame_reports.skipped(crate::FrameSkip::Surface);
+            return;
+        };
+        #[cfg(target_os = "windows")]
+        l.native.slot.reset();
+        l.stop_pacing();
+        l.surface_retries.note_lost();
+        self.meter.set_pacing(l.pacing_state(false));
+        if apply_lost_present_core(
+            &l.surface_retries,
+            crate::render::Gpu::env_fallback_policy(),
+            crate::gpu::fallback::software_fallback_available(),
+            &mut l.surface_ok,
+            &mut l.presented,
+            &mut l.backoff,
+            &mut self.frame_reports,
+            &mut self.idle,
+            now,
+        ) == LostPresent::GiveUp {
+            self.replace_lost_surface();
+        }
+    }
 }
 
 pub(super) fn open_trace_if_needed(host: &mut Host, now: Instant) {

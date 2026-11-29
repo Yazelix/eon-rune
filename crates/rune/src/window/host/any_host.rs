@@ -10,6 +10,7 @@ use winit::window::WindowId;
 use super::{Host, WindowApp};
 use crate::time::Instant;
 use crate::window::file_drop::DROP_SAMPLE;
+use crate::window::gpu_failure::Policy;
 use crate::window::state::{Cover, Life, RestEvent, Reveal};
 use crate::window::surface::{BackoffEvent, RedrawEffect, RedrawEvent, Win, timer_deadline_core};
 #[cfg(target_os = "windows")]
@@ -113,10 +114,35 @@ pub(in crate::window) enum Turn {
     Within,
 }
 
+pub(in crate::window) fn recovery_paint_eligible(
+    wayland: bool, life: Life, policy: &Policy, cpu_draws: bool,
+    exiting: impl FnOnce() -> bool, due: impl FnOnce() -> bool, minimized: impl FnOnce() -> bool,
+) -> bool {
+    wayland && life.uncovered() && !exiting() && matches!(policy, Policy::Recover)
+        && !cpu_draws && due() && !minimized()
+}
+
 impl Host {
     /// The loop's turn ends: the frame the window wants next is asked for, and on Windows a
     /// window whose paint the system keeps putting off behind another's paints now (`Redraw`).
     fn turn_ends_in_turn(&mut self, event_loop: &ActiveEventLoop, now: Instant) {
+        // A failed Wayland present can leave winit waiting for a frame callback that cannot arrive.
+        if let Some(w) = &self.win {
+            #[cfg(target_os = "linux")]
+            let cpu_draws = w.native.mode.cpu_draws();
+            #[cfg(not(target_os = "linux"))]
+            let cpu_draws = false;
+            if recovery_paint_eligible(
+                self.wayland, self.life, &self.gpu_failure, cpu_draws, || event_loop.exiting(),
+                || w.surface_retries.recovery_paint_due(
+                    self.gpu.as_ref().is_some_and(|(gpu, _)| gpu.is_lost()), w.backoff.waiting(now),
+                ),
+                || w.minimized(),
+            ) {
+                self.paint(event_loop);
+                self.publish();
+            }
+        }
         let Some(w) = &self.win else { return };
         let paints = cfg!(target_os = "windows") && self.life.uncovered() && !w.minimized();
         let (next, effect) = w.redraw.get().step(RedrawEvent::TurnEnds { now, paints });

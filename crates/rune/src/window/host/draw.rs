@@ -19,7 +19,7 @@ use crate::window::chrome::sync_platform_core;
 use crate::window::handle::native_window_number;
 use crate::window::state::{Cover, RestEvent, rest};
 use crate::window::surface::{
-    Backoff, BackoffEffect, BackoffEvent, Missed, Presented, SurfaceRetries, Win, acquire,
+    Backoff, BackoffEffect, BackoffEvent, Missed, Presented, Win, acquire,
     reblend_core,
 };
 #[cfg(target_os = "macos")]
@@ -66,41 +66,6 @@ fn apply_missed_core(
     state.clipboard.flush_core(state.app.rt_mut());
     state.reports.skipped(missed.skip());
     effects
-}
-
-/// Outcome of settling a frame whose GPU device was lost during submission or presentation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LostPresent {
-    Retry,
-    GiveUp,
-}
-
-/// Window-neutral accounting when `gpu.is_lost()` is already true after `submit_and_present`:
-/// invalidates the surface and cached presentation, marks the host idle, reports a skipped frame,
-/// and either arms a bounded backoff retry or reports `GiveUp` once `SurfaceRetries` is exhausted.
-#[allow(clippy::too_many_arguments)]
-fn apply_lost_present_core(
-    surface_retries: &SurfaceRetries,
-    policy: crate::gpu::fallback::Policy,
-    software_available: bool,
-    surface_ok: &mut bool,
-    presented: &mut Option<Presented>,
-    backoff: &mut Backoff,
-    reports: &mut crate::frame::encoded::FrameReports,
-    idle: &mut bool,
-    now: Instant,
-) -> LostPresent {
-    *surface_ok = false;
-    *presented = None;
-    *idle = true;
-    reports.skipped(crate::FrameSkip::Surface);
-    match surface_retries.loss_retry(now, policy, software_available) {
-        Some(at) => {
-            let _ = backoff.step(BackoffEvent::At(at));
-            LostPresent::Retry
-        }
-        None => LostPresent::GiveUp,
-    }
 }
 
 impl Host {
@@ -203,7 +168,12 @@ impl Host {
         #[cfg(target_os = "linux")]
         if self.win.as_ref().is_some_and(|w| w.native.mode.cpu_draws()) { return self.draw_cpu(resizing); }
         let mut frame = WindowFrame { host: self, resizing, state: FrameState::default() };
-        host_step::run(&mut frame);
+        if host_step::run(&mut frame) == host_step::Outcome::Aborted
+            && matches!(self.gpu_failure, crate::window::gpu_failure::Policy::Recover)
+            && self.gpu.as_ref().is_some_and(|(gpu, _)| gpu.is_lost())
+        {
+            self.lost_present(crate::time::now());
+        }
         self.gpu_failed();
     }
 }
@@ -665,30 +635,7 @@ impl FrameHost for WindowFrame<'_> {
     fn settle(&mut self, submitted: Instant, info: &StepInfo) {
         let now = self.state.now.unwrap_or(submitted);
         if self.host.gpu.as_ref().is_none_or(|(gpu, _)| gpu.is_lost()) {
-            let outcome = if let Some(l) = self.host.win.as_mut() {
-                #[cfg(target_os = "windows")]
-                l.native.slot.reset();
-                l.stop_pacing();
-                self.host.meter.set_pacing(l.pacing_state(false));
-                apply_lost_present_core(
-                    &l.surface_retries,
-                    crate::render::Gpu::env_fallback_policy(),
-                    crate::gpu::fallback::software_fallback_available(),
-                    &mut l.surface_ok,
-                    &mut l.presented,
-                    &mut l.backoff,
-                    &mut self.host.frame_reports,
-                    &mut self.host.idle,
-                    now,
-                )
-            } else {
-                self.host.idle = true;
-                self.host.frame_reports.skipped(crate::FrameSkip::Surface);
-                LostPresent::Retry
-            };
-            if outcome == LostPresent::GiveUp {
-                let _ = self.host.replace_lost_surface();
-            }
+            self.host.lost_present(now);
             return;
         }
         self.host.meter.presented();
