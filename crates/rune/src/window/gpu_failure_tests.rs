@@ -51,3 +51,32 @@ fn worker_observes_loss_without_consuming_host_teardown() {
     assert_eq!(latch.message(), Some(reason.clone()));
     assert_eq!(policy.stop("late error".into()), Some(reason));
 }
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "test-gpu-noop"))]
+#[test]
+fn a_recovering_window_wakes_only_on_its_devices_loss() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let gpu = Gpu::test_noop();
+    let mut renderer = crate::render::Renderer::new(&gpu.device, wgpu::TextureFormat::Bgra8Unorm);
+    let owner = Arc::new(crate::app::SharedCore::default());
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let count = wakes.clone();
+    owner.connect(Arc::new(move || { count.fetch_add(1, Ordering::Relaxed); }));
+    wakes.store(0, Ordering::Relaxed);
+    for _ in 0..2 {
+        Policy::Recover.bind_device_loss(&gpu, &mut renderer, &owner);
+    }
+    gpu.failure.record("uncaptured validation error".into());
+    assert_eq!(wakes.load(Ordering::Relaxed), 0);
+
+    gpu.device.destroy();
+    rune_gpu::health::poll(&gpu.device, wgpu::PollType::Poll).ok();
+    assert!(gpu.is_lost());
+    assert_eq!(wakes.load(Ordering::Relaxed), 1);
+    assert!(renderer.device_loss.as_ref().unwrap().is_lost());
+
+    let late = Arc::new(crate::app::SharedCore::default());
+    Policy::Recover.bind_device_loss(&gpu, &mut renderer, &late);
+    assert!(late.take_window().woken);
+}

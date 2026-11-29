@@ -367,6 +367,7 @@ impl Host {
         self.gpu = Some((gpu, renderer));
         let (gpu, renderer) = self.gpu.as_mut().unwrap();
         rebuild_renderer_core(&gpu.device, renderer, target_format, self.app.rt_mut());
+        self.gpu_failure.bind_device_loss(gpu, renderer, &self.shared);
         #[cfg(target_os = "macos")]
         crate::platform::macos::pin_contents_top_left(&surface);
         #[cfg(target_os = "macos")]
@@ -685,6 +686,7 @@ impl Host {
         }
         *self.gpu_pool.borrow_mut() = Arc::downgrade(&gpu);
         crate::render::surface_gpu(&gpu);
+        self.gpu_failure.bind_device_loss(&gpu, &mut renderer, &self.shared);
         self.gpu = Some((gpu, renderer));
         Ok(())
     }

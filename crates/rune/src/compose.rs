@@ -120,6 +120,12 @@ impl<S: 'static> Frame<'_, S> {
         self.ui.device_key()
     }
 
+    /// The device loss signal on a native window's own GPU frames. Each new device has its own signal.
+    /// Overlay, web, headless, virtual-desktop and manually built frames return `None`.
+    pub fn device_loss(&self) -> Option<crate::DeviceLoss> {
+        self.ui.device_loss.clone()
+    }
+
     /// True when the frame is sRGB-blended (`App::srgb_blend`): `target` is a non-sRGB view and
     /// premultiplied colours, in `ui` passes and in layers, are sRGB-encoded. False: linear
     /// premultiplied values, encoded by the `*Srgb` target on write. Build effect pipelines and

@@ -11,6 +11,15 @@ pub(crate) enum Policy {
 }
 
 impl Policy {
+    pub(in crate::window) fn bind_device_loss(
+        &self, gpu: &Gpu, renderer: &mut crate::render::Renderer, owner: &Arc<crate::app::SharedCore>,
+    ) {
+        renderer.device_loss = Some(gpu.loss.clone());
+        if matches!(self, Self::Recover) {
+            gpu.loss.wake_window(owner);
+        }
+    }
+
     pub(crate) fn watch_setup<T: Send + Sync + 'static>(
         &self, gpu: &Gpu, owner: &Arc<T>, notify: fn(&T),
     ) -> Result<(), crate::render::SurfaceSetupError> {

@@ -3,13 +3,36 @@ use crate::{App, AppSpec, WindowSpec, window::WakeEvent};
 use winit::{application::ApplicationHandler, event::{DeviceId, WindowEvent}, event_loop::{ActiveEventLoop, EventLoop}, platform::wayland::EventLoopBuilderExtWayland, window::WindowId};
 
 #[derive(Default)]
-struct Seen { raw: usize, geometry: usize, polls: usize, closed: usize }
+struct Seen {
+    raw: usize,
+    geometry: usize,
+    polls: usize,
+    closed: usize,
+    target: Option<(crate::compose::DeviceKey, crate::DeviceLoss)>,
+    raw_on_lost_target: bool,
+}
+
+struct DeviceProbe;
+
+impl crate::Compositor<Seen> for DeviceProbe {
+    fn render(&mut self, frame: &mut crate::Frame<'_, Seen>) {
+        let Some(loss) = frame.device_loss() else {
+            panic!("native frame loss signal");
+        };
+        frame.rt.state.target = Some((frame.device_key(), loss));
+        frame.draw_ui();
+    }
+}
 
 fn host(event_loop: &EventLoop<WakeEvent>, terminal: bool) -> Host {
     let mut spec = AppSpec::new("GPU failure probe", (200., 100.), Seen::default, |_, _| crate::el());
     spec.poll = Some(|seen, _, _| { seen.polls += 1; false });
-    let app = App::new(spec).keep_running()
-        .on_window_event(|seen, _, _, _| { seen.raw += 1; false })
+    let app = App::new(spec).keep_running().compositor(DeviceProbe)
+        .on_window_event(|seen, _, _, _| {
+            seen.raw += 1;
+            seen.raw_on_lost_target |= seen.target.as_ref().is_some_and(|(_, loss)| loss.is_lost());
+            false
+        })
         .on_window_geometry(|seen, _, _| { seen.geometry += 1; false })
         .on_close(|seen, _| { seen.closed += 1; });
     let app = if terminal { app.terminal_gpu_loss() } else { app };
@@ -53,14 +76,27 @@ fn native_terminal_window_and_same_device_surface_control() {
 
             let host = &mut self.recover;
             host.resume(active);
+            host.draw(false);
             let gpu = host.gpu.as_ref().unwrap().0.clone();
+            let id = host.win.as_ref().unwrap().window.id();
+            let (key, signal) = host.typed::<Seen>().rt.state.target.clone().expect("initial frame");
+            assert!(!signal.is_lost());
+            host.shared.take_window();
             gpu.device.destroy();
             // wgpu reports a destroyed Vulkan device on its next maintain.
             rune_gpu::health::poll(&gpu.device, wgpu::PollType::Poll).ok();
             assert!(gpu.is_lost(), "the recovery control needs a reported device loss");
+            assert!(signal.is_lost() && host.shared.take_window().woken);
+            host.handle_window_event(active, id, WindowEvent::CursorEntered { device_id: DeviceId::dummy() });
+            assert!(host.typed::<Seen>().rt.state.raw_on_lost_target);
             assert!(!host.gpu_failed());
             assert!(host.replace_lost_surface());
             assert!(!std::sync::Arc::ptr_eq(&gpu, &host.gpu.as_ref().unwrap().0));
+            assert_eq!(host.win.as_ref().unwrap().window.id(), id);
+            host.draw(false);
+            let (new_key, new_signal) = host.typed::<Seen>().rt.state.target.clone().expect("replacement frame");
+            assert_ne!(new_key, key);
+            assert!(!new_signal.is_lost() && signal.is_lost());
             self.ran = true;
             active.exit();
         }

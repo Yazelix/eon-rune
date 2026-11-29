@@ -288,6 +288,7 @@ pub use recorder::RecordFormat;
 pub use recorder::Recorder;
 pub use recorder::RecorderState;
 pub use recorder::Recording;
+pub use render::DeviceLoss;
 pub use render::MAX_BACKDROP_BLURS;
 pub use render::PrewarmEffects;
 pub use render::gpu_events::GpuEvent;

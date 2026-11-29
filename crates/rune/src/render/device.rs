@@ -14,7 +14,7 @@ pub struct Gpu {
     /// Set by the device's lost callback: a device that went away (a driver reset, a GPU removed,
     /// Windows' Modern Standby) can't configure a surface, and wgpu drops that error, so nothing
     /// else would report it. See `is_lost`.
-    pub(super) lost: Arc<AtomicBool>,
+    pub(crate) loss: super::DeviceLoss,
     pub(crate) failure: Arc<super::failure::Failure>,
     /// D3D12 removes a device before wgpu hears of it (`Gpu::is_lost`).
     pub(super) removal: rune_gpu::health::Removal,

@@ -6,7 +6,7 @@
 //! The native Metal backend (`gpu/metal/device.rs`) reports both failed command buffers and
 //! `Device::destroy` through `set_device_lost_callback`, setting `is_lost`.
 
-use super::Gpu;
+use super::{Gpu, failure::Failure};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Mutex;
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
@@ -15,6 +15,30 @@ use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 /// otherwise print on every frame.
 #[cfg(not(target_arch = "wasm32"))]
 const PRINTED: usize = 16;
+
+/// A read-only loss signal for the device a native window frame draws on.
+#[derive(Clone)]
+pub struct DeviceLoss(Arc<Loss>);
+
+#[derive(Default)]
+struct Loss {
+    lost: AtomicBool,
+    wake: Failure,
+}
+
+impl DeviceLoss {
+    /// Whether wgpu has reported this device lost. The signal stays set for that device.
+    /// On D3D12, [`Gpu::is_lost`] can detect removal before wgpu reports it here.
+    pub fn is_lost(&self) -> bool {
+        self.0.lost.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn wake_window(&self, owner: &Arc<crate::app::SharedCore>) {
+        if self.0.wake.watch(owner, crate::app::SharedCore::wake_app).is_err() {
+            owner.wake_app();
+        }
+    }
+}
 
 impl Gpu {
     /// A GPU over a device made elsewhere (`device_on`, a native backend, an example): Rune
@@ -31,15 +55,17 @@ impl Gpu {
     /// under `cfg(test)` nothing logs so Rune's own tests see wgpu's panic.
     pub(crate) fn made(instance: wgpu::Instance, adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue,
         draws_surfaces: bool) -> Gpu {
-        let lost = Arc::new(AtomicBool::new(false));
-        let lost_by_callback = lost.clone();
-        let failure = Arc::new(super::failure::Failure::default());
+        let loss = DeviceLoss(Arc::new(Loss::default()));
+        let lost_by_callback = loss.clone();
+        let failure = Arc::new(Failure::default());
         let failure_by_callback = failure.clone();
         device.set_device_lost_callback(move |reason, message| {
             // Before anything reads it: a lost device's surface can't be configured, and wgpu
             // reports that failure nowhere (`is_lost`).
-            lost_by_callback.store(true, Ordering::Release);
-            failure_by_callback.record(format!("the GPU device was lost ({reason:?}): {message}"));
+            lost_by_callback.0.lost.store(true, Ordering::Release);
+            let detail = format!("the GPU device was lost ({reason:?}): {message}");
+            failure_by_callback.record(detail.clone());
+            lost_by_callback.0.wake.record(detail);
             // No panic here, in tests either: wgpu calls this inside its own work (a submission,
             // a queue's drop) and a panic there could abort the process. A test fails at its
             // next wait instead (`rune_gpu::health::poll` returns `Lost`).
@@ -54,7 +80,7 @@ impl Gpu {
             adapter,
             device,
             queue,
-            lost,
+            loss,
             failure,
             removal,
             uncaptured_logged: AtomicBool::new(false),
@@ -93,7 +119,7 @@ impl Gpu {
     /// Nothing can be drawn with it, and its surfaces can't be configured, so its owner makes a
     /// new GPU and surface instead (`Host::reattach`).
     /// On D3D12 the device is asked too: wgpu hears of a removal only at the next submission.
-    pub fn is_lost(&self) -> bool { self.lost.load(Ordering::Acquire) || self.removal.removed() }
+    pub fn is_lost(&self) -> bool { self.loss.is_lost() || self.removal.removed() }
 }
 
 /// What `log_uncaptured` has printed: each distinct message once, up to `PRINTED`, then one
