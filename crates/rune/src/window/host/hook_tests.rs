@@ -146,6 +146,9 @@ fn native_window_hook_dispatch() {
         host: Option<Host>,
     }
     impl ApplicationHandler<WakeEvent> for Probe {
+        fn exiting(&mut self, _: &ActiveEventLoop) {
+            crate::platform::wayland::teardown::shutdown_globals();
+        }
         fn resumed(&mut self, el: &ActiveEventLoop) {
             let host = self.host.as_mut().unwrap();
             host.resume(el);
@@ -233,6 +236,9 @@ fn native_hook_close_preserves_focus_loss() {
         host: Host,
     }
     impl ApplicationHandler<WakeEvent> for Probe {
+        fn exiting(&mut self, _: &ActiveEventLoop) {
+            crate::platform::wayland::teardown::shutdown_globals();
+        }
         fn resumed(&mut self, el: &ActiveEventLoop) {
             let host = &mut self.host;
             host.resume(el);

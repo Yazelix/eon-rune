@@ -179,6 +179,9 @@ struct Probe {
 }
 
 impl ApplicationHandler<WakeEvent> for Probe {
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        crate::platform::wayland::teardown::shutdown_globals();
+    }
     fn resumed(&mut self, el: &ActiveEventLoop) { self.host.as_mut().unwrap().resume(el); }
 
     fn user_event(&mut self, el: &ActiveEventLoop, event: WakeEvent) { self.host.as_mut().unwrap().handle_user_event(el, event); }
