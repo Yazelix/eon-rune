@@ -1,7 +1,7 @@
 //! A walk of every frame sequence through the plan, checked against origin/dev's planning passes
 //! transcribed over plain records: what each layer draws, and what becomes of the target pools.
 //!
-//! The reference is dev's code as it was, not a cleaned-up version of it: the claim pass, the settle
+//! The reference is dev's code with the fork's rounded-bucket fit policy: the claim pass, the settle
 //! pass and the allocate pass, each with the pools it reads and rewrites in the order it rewrote
 //! them, its target writes where it made them, and what a blur scratch costs. The side under test
 //! is the real `Planner::decide`, whose moves are carried out by `apply` (a transcription of
@@ -243,10 +243,12 @@ impl Old {
         }
     }
 
-    fn take_spare(&mut self, width: u32, height: u32) -> Option<OldHeld> {
+    fn take_spare(&mut self, width: u32, height: u32, bucket: (u32, u32), cached: bool) -> Option<OldHeld> {
         let fits = |t: &OldHeld| {
             let size = (t.size[0], t.size[1]);
-            size.0 >= width && size.1 >= height && u64::from(size.0) * u64::from(size.1) <= 2 * u64::from(width.max(64)) * u64::from(height.max(64))
+            let limit = if cached { (width, height) } else { bucket };
+            size.0 >= width && size.1 >= height && (size == bucket
+                || u64::from(size.0) * u64::from(size.1) <= 2 * u64::from(limit.0) * u64::from(limit.1))
         };
         let at = self.spare.iter().position(fits)?;
         Some(self.spare.swap_remove(at))
@@ -341,9 +343,10 @@ impl Old {
             l.cache_target = cache_target;
             if self.slots[index].as_ref().is_none_or(|t| {
                 let size = (t.size[0], t.size[1]);
+                let limit = if cache_target.is_some() { (width, height) } else { bucket };
                 size.0 < width || size.1 < height || (size != bucket
-                    && u64::from(size.0) * u64::from(size.1) > 2 * u64::from(width) * u64::from(height))
-            }) && let Some(spare) = { self.release(index); self.take_spare(width, height) } {
+                    && u64::from(size.0) * u64::from(size.1) > 2 * u64::from(limit.0) * u64::from(limit.1))
+            }) && let Some(spare) = { self.release(index); self.take_spare(width, height, bucket, cache_target.is_some()) } {
                 self.slots[index] = Some(spare);
             }
             if self.slots[index].is_none() {
@@ -738,4 +741,43 @@ fn a_target_past_the_device_limit_draws_inline() {
     let (dispositions, moves) = decided(&[blurred(4096.0)], 4096);
     assert!(matches!(dispositions[..], [Disposition::Render { .. }]), "{dispositions:?}");
     assert!(moves.contains(&Move::Create { slot: 0, size: [4096, 64] }), "at the limit: {moves:?}");
+}
+
+#[test]
+fn transient_reuse_is_bounded_by_the_rounded_bucket_and_dimensions() {
+    let (content, bucket) = ([65, 30], [128, 64]);
+    assert!(fits_target([192, 64], content, bucket, false));
+    assert!(fits_target([256, 64], content, bucket, false));
+    assert!(!fits_target([320, 64], content, bucket, false));
+    assert!(!fits_target([64, 64], content, bucket, false));
+    assert!(!fits_target([192, 16], content, bucket, false));
+    assert!(!fits_target([192, 64], content, bucket, true));
+    assert!(fits_target(bucket, content, bucket, true));
+}
+
+/// A cached layer that shrinks past its content-area bound drops its 128x64 target (#2528) and
+/// never takes it back from the spare pool under the looser uncached bound.
+#[test]
+fn a_cached_target_drops_its_rejected_oversize_target() {
+    let (mut planner, mut pools) = (Planner::default(), Old::default());
+    let wide = Spec { draws: 1, ..Spec::cached([0.0, 0.0, 120.0, 30.0], [0.0, 0.0, 256.0, 64.0], (7, 1)) };
+    step_plan(&mut planner, &mut pools, &[wide], 1);
+    assert_eq!(pools.slots[0].as_ref().unwrap().size, [128, 64]);
+    let narrow = Spec { draws: 1, ..Spec::cached([0.0, 0.0, 56.0, 30.0], [0.0, 0.0, 256.0, 64.0], (7, 2)) };
+    let moves = step_plan(&mut planner, &mut pools, &[narrow], 2);
+    let drop_at = moves.iter().position(|&m| m == Move::DropSlot(0)).expect("oversize cached target dropped");
+    let create_at = moves.iter().position(|&m| m == Move::Create { slot: 0, size: [64, 64] }).expect("bucket target created");
+    assert!(drop_at < create_at, "{moves:?}");
+    assert_eq!(pools.slots[0].as_ref().unwrap().size, [64, 64]);
+    assert!(pools.spare.is_empty(), "the rejected target is not parked: {:?}", pools.spare);
+}
+
+/// An uncached layer that shrinks within twice its rounded bucket keeps its target.
+#[test]
+fn an_uncached_target_survives_a_shrink_within_twice_its_bucket() {
+    let (mut planner, mut pools) = (Planner::default(), Old::default());
+    step_plan(&mut planner, &mut pools, &[isolated(120.0, 30.0)], 1);
+    let moves = step_plan(&mut planner, &mut pools, &[isolated(56.0, 30.0)], 2);
+    assert!(!moves.iter().any(|m| matches!(m, Move::Create { .. } | Move::DropSlot(_))), "{moves:?}");
+    assert_eq!(pools.slots[0].as_ref().unwrap().size, [128, 64]);
 }

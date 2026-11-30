@@ -232,12 +232,15 @@ fn bucket_of(bounds: [f32; 4]) -> ([u32; 2], u32, u32) {
     ([width.div_ceil(64) * 64, height.div_ceil(64) * 64], width, height)
 }
 
-/// Whether a target of `size` fits a layer drawing `width`×`height` (bucket `bucket`).
-/// The minimum bucket is unavoidable for tiny controls: do not recreate that same bucket
-/// every frame when rounding alone exceeds the 2x area limit.
-fn size_fits(size: [u32; 2], width: u32, height: u32, bucket: [u32; 2]) -> bool {
-    size[0] >= width && size[1] >= height && (size == bucket
-        || u64::from(size[0]) * u64::from(size[1]) <= 2 * u64::from(width) * u64::from(height))
+/// Whether a target of `size` fits a layer drawing `content` (bucket `bucket`). An uncached
+/// target may be up to twice the rounded bucket's area, so content that shrinks slightly keeps
+/// its texture; a cached target keeps the content-area bound, from a slot or the spare pool.
+/// The minimum bucket is unavoidable for tiny controls: do not recreate that same bucket every
+/// frame when rounding alone exceeds the 2x area limit.
+fn fits_target(size: [u32; 2], content: [u32; 2], bucket: [u32; 2], cached: bool) -> bool {
+    let limit = if cached { content } else { bucket };
+    size[0] >= content[0] && size[1] >= content[1] && (size == bucket
+        || u64::from(size[0]) * u64::from(size[1]) <= 2 * u64::from(limit[0]) * u64::from(limit[1]))
 }
 
 /// What a texel of a layer target costs.
@@ -498,18 +501,18 @@ impl Planner {
         // targets so a menu reopens without allocating; a target that no longer fits hands off to
         // a later offscreen layer that needs it, or drops before the replacement is created.
         for (index, layer) in plan.iter().enumerate() {
-            let bounds = match self.dispositions[index] {
+            let (bounds, cached) = match self.dispositions[index] {
                 Disposition::Cached { .. } => continue,
                 Disposition::Skip | Disposition::Inline => {
                     self.park_slot(index, pools);
                     continue;
                 }
-                Disposition::Render { rect, .. } => rect,
+                Disposition::Render { rect, cache } => (rect, cache.is_some()),
             };
             let (bucket, width, height) = bucket_of(bounds);
             while let Some(source) = self.slots[index] {
                 let size = pools.held(source).size;
-                if size_fits(size, width, height, bucket) { break; }
+                if fits_target(size, [width, height], bucket, cached) { break; }
                 if let Some(later) = self.later_taker(index, size, pools) {
                     self.slots.swap(index, later);
                     self.moves.push(Move::Swap(index, later));
@@ -521,11 +524,7 @@ impl Planner {
                 }
             }
             if self.slots[index].is_none() {
-                let spare = self.parked.position(pools, |t| {
-                    let size = t.size;
-                    size[0] >= width && size[1] >= height
-                        && u64::from(size[0]) * u64::from(size[1]) <= 2 * u64::from(width.max(64)) * u64::from(height.max(64))
-                });
+                let spare = self.parked.position(pools, |t| fits_target(t.size, [width, height], bucket, cached));
                 match spare {
                     Some(at) => {
                         self.slots[index] = Some(self.parked.swap_remove(at));
@@ -543,17 +542,18 @@ impl Planner {
     }
 
     /// Whether slot `index` currently holds a target that fits `width`×`height` (bucket `bucket`).
-    fn slot_fits<T: Describe>(&self, index: usize, width: u32, height: u32, bucket: [u32; 2], pools: &Pools<'_, T>) -> bool {
-        self.slots[index].is_some_and(|source| size_fits(pools.held(source).size, width, height, bucket))
+    fn slot_fits<T: Describe>(&self, index: usize, width: u32, height: u32, bucket: [u32; 2], cached: bool, pools: &Pools<'_, T>) -> bool {
+        self.slots[index].is_some_and(|source| fits_target(pools.held(source).size, [width, height], bucket, cached))
     }
 
     /// The first later layer in this frame that renders offscreen, does not already hold a fitting
     /// target, and can use one of `size`.
     fn later_taker<T: Describe>(&self, after: usize, size: [u32; 2], pools: &Pools<'_, T>) -> Option<usize> {
         ((after + 1)..self.dispositions.len()).find(|&later| {
-            let Disposition::Render { rect, .. } = self.dispositions[later] else { return false };
+            let Disposition::Render { rect, cache } = self.dispositions[later] else { return false };
             let (bucket, width, height) = bucket_of(rect);
-            !self.slot_fits(later, width, height, bucket, pools) && size_fits(size, width, height, bucket)
+            let cached = cache.is_some();
+            !self.slot_fits(later, width, height, bucket, cached, pools) && fits_target(size, [width, height], bucket, cached)
         })
     }
 

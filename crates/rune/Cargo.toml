@@ -317,6 +317,9 @@ name = "alloc"
 name = "heap_trim_custom_alloc"
 
 [[test]]
+name = "layer_bucket_reuse"
+
+[[test]]
 name = "macos_harness"
 harness = false
 

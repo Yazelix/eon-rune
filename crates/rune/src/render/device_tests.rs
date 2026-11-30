@@ -877,6 +877,7 @@ fn gpu_memory_policy_child() {
 
     let mode = crate::env::var("RUNE_TEST_GPU_MEMORY_POLICY").expect("policy test mode");
     let (expected_device, expected_host) = match mode.as_str() {
+        "default" if cfg!(target_os = "linux") => (16 * MIB, 8 * MIB),
         "default" => (8 * MIB, 4 * MIB),
         "manual-setter" => {
             crate::set_gpu_memory_policy(GpuMemoryPolicy::Manual { block_size: (4 * MIB)..(8 * MIB) });
@@ -894,6 +895,7 @@ fn gpu_memory_policy_child() {
         "parked-invalidation" => {
             #[cfg(not(target_os = "macos"))]
             {
+                crate::set_gpu_memory_policy(GpuMemoryPolicy::MemoryUsage);
                 let Some(gpu) = Gpu::test_headless_or_noop() else { return };
                 let renderer = super::super::Renderer::new(&gpu.device, wgpu::TextureFormat::Bgra8Unorm);
                 super::super::prewarm::park(gpu, renderer, super::super::prewarm::PARKED);
@@ -950,7 +952,8 @@ fn gpu_memory_policy_child() {
 }
 
 /// Verifies startup `GpuMemoryPolicy` end-to-end in isolated child processes so parallel tests
-/// never race on the process-wide policy or parked warm-up slot: default stays `MemoryUsage`,
+/// never race on the process-wide policy or parked warm-up slot. The platform default applies
+/// until an explicit policy is set (16 MiB blocks on Linux Vulkan, otherwise `MemoryUsage`);
 /// `set_gpu_memory_policy` and `App::gpu_memory_policy` apply `Manual` (4..8 MiB, with larger
 /// dedicated resources still succeeding) and `Performance` to created devices, and changing the
 /// policy discards a parked warm-up device.
