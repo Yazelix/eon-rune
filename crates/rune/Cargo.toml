@@ -93,9 +93,9 @@ hunspell = ["rune-spell/hunspell"]
 # without server-side decorations (such as GNOME), via `winit/wayland-csd-adwaita` (`ab_glyph`,
 # `ttf-parser`, and a 31 KB fallback Cantarell font). On by default so plain system-decorated
 # windows show their `AppSpec` / `Window::set_title` title out of the box. Disable with
-# `default-features = false` (keeping `wayland-csd-adwaita-notitle` frames and buttons without
-# `ab_glyph` or the fallback font) for custom-titlebar or size-minimal Linux builds. No effect on
-# other platforms or compositors that draw server-side decorations.
+# `default-features = false` for hosts that draw their own window chrome: no `sctk-adwaita`
+# frame is compiled then, so a compositor without server-side decorations shows the window
+# undecorated. No effect on other platforms or compositors that draw server-side decorations.
 wayland-csd-title = ["winit/wayland-csd-adwaita"]
 # Linux desktop services over D-Bus (zbus over async-io): the desktop's light or dark preference
 # (the Settings portal), the system tray (`Tray`), global shortcuts on Wayland (the
@@ -143,9 +143,10 @@ rune-taffy = { workspace = true }
 rune-text = { workspace = true }
 # Allow backend patch fixes; headless pixel equivalence guards the precompiled Metal path.
 wgpu = { workspace = true, features = ["std", "parking_lot", "wgsl"] }
-# Keep Wayland client-side frames/buttons even with `default-features = false`; the default
-# `wayland-csd-title` feature adds `winit/wayland-csd-adwaita` for headerbar title rendering.
-winit = { workspace = true, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
+# Only the base Wayland features: Adwaita client-side frames come with the default
+# `wayland-csd-title` feature, so an app that draws its own chrome and disables defaults (Eon)
+# builds without them.
+winit = { workspace = true, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 taffy = { workspace = true, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "content_size"] }
 parley = { workspace = true, features = ["std"] }
 bytemuck = { workspace = true }
