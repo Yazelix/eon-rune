@@ -14,7 +14,8 @@ pub(crate) mod keycaps;
 pub(crate) mod media_keys;
 pub(crate) mod physical_input;
 pub(crate) mod pointer_input;
-#[cfg(any(test, target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, target_os = "windows", rune_x11))]
+#[cfg_attr(not(any(target_os = "windows", rune_x11)), allow(dead_code))]
 pub(crate) mod pointer_observer;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod secure_input;

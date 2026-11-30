@@ -22,6 +22,8 @@ mod wayland_close_request;
 mod wayland_display_queue;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 mod wayland_window_geometry;
+#[cfg(all(target_os = "linux", not(feature = "x11")))]
+mod wayland_only;
 
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
@@ -108,6 +110,13 @@ fn main() {
             gui_only: true,
             skip_message: "wayland_window_geometry: skipped (set RUNE_GUI_TESTS=1 with WAYLAND_DISPLAY and SWAYSOCK)",
             run: wayland_window_geometry::main,
+        },
+        #[cfg(all(target_os = "linux", not(feature = "x11")))]
+        Suite {
+            name: "wayland_only",
+            gui_only: false,
+            skip_message: "",
+            run: wayland_only::main,
         },
     ];
 

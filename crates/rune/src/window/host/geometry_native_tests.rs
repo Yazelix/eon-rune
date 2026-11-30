@@ -197,6 +197,7 @@ fn native_geometry_creation_idle_and_event_order() {
     event_loop.run_app(&mut Probe { phase: Phase::Admission, host, closing, deadline }).unwrap();
 }
 
+#[cfg(rune_x11)]
 #[test]
 #[ignore = "requires isolated X11"]
 fn native_geometry_hidden_creation_keeps_applied_viewport() {

@@ -155,7 +155,7 @@ impl OverlayCore {
         let a11y = self.shared.wake.lock().unwrap().clone().and_then(|wake| match &backing {
             Backing::Window(window) => crate::a11y::Adapter::new(window, wake),
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-            Backing::Layer(_) | Backing::Xwayland(_) => crate::a11y::Adapter::windowless(wake),
+            _ => crate::a11y::Adapter::windowless(wake),
         });
         #[cfg(target_os = "macos")]
         let moved = self.panel.as_ref().map(|p| p.raw_handles());
@@ -207,7 +207,7 @@ impl OverlayCore {
                     }
                     .ok()
                 }
-                #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+                #[cfg(rune_x11)]
                 Backing::Xwayland(surface) => {
                     let (display, window) = surface.raw_handles()?;
                     // SAFETY: the X window and its connection outlive this wgpu surface (`Live`
@@ -656,7 +656,7 @@ impl OverlayCore {
             self.native.take();
             self.backdrop_tracker = Default::default();
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(rune_x11)]
         self.x11.take();
         drop(backing);
         self.wayland_resize.step(super::sizing::WaylandResizeEvent::Reset);

@@ -301,13 +301,15 @@ fn monitor_work_area(
     }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
-        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        let wayland = matches!(window.window_handle().map(|h| h.as_raw()), Ok(RawWindowHandle::Wayland(_)));
-        if wayland {
-            fallback
-        } else {
-            crate::platform::x11::wm_state::work_area(fallback.0, fallback.1).unwrap_or(fallback)
+        // Without `x11` every Linux window is a Wayland window, which reports no work area.
+        #[cfg(rune_x11)]
+        {
+            use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if !matches!(window.window_handle().map(|h| h.as_raw()), Ok(RawWindowHandle::Wayland(_))) {
+                return crate::platform::x11::wm_state::work_area(fallback.0, fallback.1).unwrap_or(fallback);
+            }
         }
+        fallback
     }
     #[cfg(not(any(
         target_os = "macos",

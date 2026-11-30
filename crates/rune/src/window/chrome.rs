@@ -114,11 +114,15 @@ pub(in crate::window) fn sync_wm_state_core(rt: &mut RuntimeCore, w: &Win) -> bo
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
         let wayland = is_wayland_window(&w.window);
+        #[cfg(rune_x11)]
         let state = if wayland {
             linux_wm_state::read_wayland(&w.window)
         } else {
             crate::platform::x11::wm_state::read(&w.window, rt.window_manager_state().decoration_mode)
         };
+        // Without `x11` every Linux window is a Wayland window.
+        #[cfg(not(rune_x11))]
+        let state = linux_wm_state::read_wayland(&w.window);
         rt.set_window_menu_trigger(resolve_window_menu_trigger(wayland, state.actions.window_menu, false));
         rt.sync_window_manager_state(state)
     }
@@ -256,13 +260,16 @@ pub(in crate::window) fn window_menu(window: &Window, menu: crate::runtime::Wind
     // pointer, or the window's top-left corner.
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     {
-        use crate::platform::x11::window_menu::{At, show_window_menu};
         use crate::runtime::WindowMenu;
         if is_wayland_window(window) {
             let (x, y) = match menu { WindowMenu::Keyboard => (0.0, 0.0), WindowMenu::Pointer => at.unwrap_or((0.0, 0.0)) };
             window.show_window_menu(winit::dpi::LogicalPosition::new(f64::from(x.max(0.0)), f64::from(y.max(0.0))));
+            #[cfg(rune_x11)]
             return;
         }
+        #[cfg(rune_x11)]
+        {
+        use crate::platform::x11::window_menu::{At, show_window_menu};
         let scale = window.scale_factor();
         let at = match (menu, at) {
             (WindowMenu::Keyboard, _) => At::Window(0, 0),
@@ -270,6 +277,7 @@ pub(in crate::window) fn window_menu(window: &Window, menu: crate::runtime::Wind
             (WindowMenu::Pointer, None) => At::Pointer,
         };
         show_window_menu(window, at);
+        }
     }
     #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
     let _ = (window, menu, at);
@@ -304,7 +312,11 @@ pub(in crate::window) fn has_window_menu(window: &Window) -> bool {
     #[cfg(target_os = "windows")]
     return crate::platform::win32::has_window_menu(window);
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(rune_x11)]
     return is_wayland_window(window) || crate::platform::x11::window_menu::has_window_menu(window);
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(not(rune_x11))]
+    return is_wayland_window(window);
     #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
     { let _ = window; false }
 }

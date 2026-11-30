@@ -690,7 +690,7 @@ enum Backing {
     /// Wayland without layer-shell: an X11 window on XWayland, for overlays that take no input
     /// or whose host opted in to pointer input there. Without that either, a Wayland toplevel
     /// (`Window`, `toplevel.rs`).
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(rune_x11)]
     Xwayland(crate::platform::x11::xwayland::XwaylandSurface),
 }
 
@@ -700,7 +700,9 @@ impl Backing {
         match self {
             Backing::Window(w) => Some(w),
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-            Backing::Layer(_) | Backing::Xwayland(_) => None,
+            Backing::Layer(_) => None,
+            #[cfg(rune_x11)]
+            Backing::Xwayland(_) => None,
         }
     }
 }
@@ -785,7 +787,7 @@ pub(in crate::overlay) struct OverlayCore {
     panel: Option<crate::platform::macos::Panel>,
     #[cfg(target_os = "windows")]
     native: Option<crate::platform::win32::OverlayWindow>,
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(rune_x11)]
     x11: Option<crate::platform::x11::overlay::InputWindow>,
     /// Keeps this display's shared Wayland layer-shell globals alive across overlay hide/show
     /// cycles so hiding the last visible overlay does not re-create a `wl_registry` or re-bind
@@ -948,7 +950,7 @@ impl OverlayCore {
             panel: None,
             #[cfg(target_os = "windows")]
             native: None,
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(rune_x11)]
             x11: None,
             #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
             wayland_globals: None,
@@ -1110,6 +1112,7 @@ impl OverlayCore {
             let is_wayland_live = match &live.backing {
                 Backing::Layer(layer) => layer.is_live(),
                 Backing::Window(window) => toplevel::is_toplevel(window),
+                #[cfg(rune_x11)]
                 Backing::Xwayland(_) => false,
             };
             if !is_wayland_live {
@@ -1135,6 +1138,7 @@ impl OverlayCore {
                     Backing::Window(window) => {
                         crate::platform::wayland::backdrop::SurfaceBlur::for_window(window)
                     }
+                    #[cfg(rune_x11)]
                     Backing::Xwayland(_) => None,
                 };
             }
@@ -1291,7 +1295,7 @@ impl OverlayCore {
         if let Some(p) = position(event_loop, self.at, &self.options) {
             window.set_outer_position(p);
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(rune_x11)]
         if let Some(x11) = &self.x11 { x11.update_geometry(); }
     }
 
@@ -1322,7 +1326,7 @@ impl OverlayCore {
             let _ = app;
             window.set_visible(true);
         }
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        #[cfg(rune_x11)]
         if let Some(x11) = &self.x11 { x11.show(self.options.level); }
     }
 
@@ -1357,7 +1361,7 @@ impl OverlayCore {
                 layer.place(self.at);
                 layer.commit();
             }
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+            #[cfg(rune_x11)]
             Backing::Xwayland(surface) => surface.place(self.at, &self.options, Some(event_loop)),
         }
         if let Some(gpu) = self.gpu.clone() {
@@ -1392,7 +1396,7 @@ impl OverlayCore {
         }
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+    #[cfg(any(target_os = "windows", rune_x11))]
     fn follow_pointer(&mut self, app: &mut dyn OverlayApp, event_loop: &ActiveEventLoop, point: (i32, i32)) {
         if !self.position_owner.is_managed() || !self.options.follow_pointer { return; }
         self.move_to_pointer_display(app, event_loop, point);
@@ -1404,12 +1408,12 @@ impl OverlayCore {
         crate::platform::win32::pointer_position()
     }
 
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+    #[cfg(rune_x11)]
     fn sample_pointer(event_loop: &ActiveEventLoop) -> Option<(i32, i32)> {
         (!crate::window::is_wayland(event_loop)).then(crate::platform::x11::overlay::pointer_position).flatten()
     }
 
-    #[cfg(not(any(target_os = "windows", all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))))]
+    #[cfg(not(any(target_os = "windows", rune_x11)))]
     fn sample_pointer(_: &ActiveEventLoop) -> Option<(i32, i32)> {
         None
     }

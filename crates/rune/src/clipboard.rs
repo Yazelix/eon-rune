@@ -44,6 +44,13 @@ pub(crate) mod tx;
 mod macos;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+#[cfg(target_os = "linux")]
+mod wayland;
+#[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
+mod wayland_tests;
+}
 #[cfg(target_arch = "wasm32")]
 mod web;
 pub(crate) mod web_file;
@@ -93,8 +100,8 @@ pub struct ClipboardWrite {
     /// A decoded image or `Pixels` handle to copy, encoded as PNG where the write is carried out.
     image: Option<PendingImage>,
     /// Straight-alpha sRGB RGBA8 retained beside the encoded PNG so Windows (`CF_DIBV5`) and
-    /// Linux (`arboard`) write without decoding the PNG back to pixels.
-    #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))))]
+    /// X11 builds (`arboard`) write without decoding the PNG back to pixels.
+    #[cfg(any(target_os = "windows", rune_x11))]
     encoded_rgba: Option<(u32, u32, Arc<[u8]>)>,
     stamp: Option<WriteStamp>,
     copy_image_id: Option<u64>,
@@ -107,7 +114,7 @@ impl ClipboardWrite {
             clear_after: None,
             secret: None,
             image: None,
-            #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))))]
+            #[cfg(any(target_os = "windows", rune_x11))]
             encoded_rgba: None,
             stamp: None,
             copy_image_id: None,
@@ -184,7 +191,7 @@ impl ClipboardWrite {
             .ok_or_else(|| CopyImageError::Failed("failed to encode PNG".into()))?;
         if png_bytes.len() > MAX_IMAGE_BYTES { return Err(CopyImageError::TooLarge); }
         let png = ClipboardImage::from_png(png_bytes).ok_or(CopyImageError::TooLarge)?;
-        #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))))]
+        #[cfg(any(target_os = "windows", rune_x11))]
         { self.encoded_rgba = Some((w, h, Arc::from(rgba))); }
         self.content = std::mem::take(&mut self.content).with_image(png);
         Ok(())
@@ -197,7 +204,7 @@ impl ClipboardWrite {
             clear_after: Some(clear_after),
             secret: Some(Arc::new(Unwritten(slot.clone()))),
             image: None,
-            #[cfg(any(target_os = "windows", all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android")))))]
+            #[cfg(any(target_os = "windows", rune_x11))]
             encoded_rgba: None,
             stamp: None,
             copy_image_id: None,

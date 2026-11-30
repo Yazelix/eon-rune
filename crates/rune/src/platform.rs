@@ -66,5 +66,7 @@ pub(crate) mod win32_drop_target_session;
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "platform/win32/layered.rs"]
 pub(crate) mod win32_layered;
-#[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+#[cfg(any(test, rune_x11))]
+// Without `x11`, only its pure decoders build, for their tests.
+#[cfg_attr(not(rune_x11), allow(dead_code))]
 pub(crate) mod x11;

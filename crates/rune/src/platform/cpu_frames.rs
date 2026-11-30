@@ -23,6 +23,7 @@ use winit::window::Window;
 #[cfg(test)]
 pub(crate) mod fake;
 mod wayland;
+#[cfg(rune_x11)]
 mod x11;
 
 /// The buffer a frame is painted into: B, G, R, A bytes, `stride` from one row to the next,
@@ -44,8 +45,10 @@ pub(crate) enum Put<'a> {
 }
 
 /// A window's CPU frames on their way to the screen.
+#[cfg_attr(all(test, not(rune_x11)), allow(clippy::large_enum_variant))] // Without X11 only the test-only `Fake` is small.
 pub(crate) enum Frames {
     Wayland(wayland::Frames),
+    #[cfg(rune_x11)]
     X11(x11::Frames),
     /// Frames that go nowhere and count what a display would have had.
     #[cfg(test)]
@@ -82,9 +85,11 @@ impl Frames {
             (RawDisplayHandle::Wayland(display), RawWindowHandle::Wayland(handle)) => {
                 wayland::Frames::new(display.display.as_ptr().cast(), handle.surface.as_ptr().cast(), size, alpha).map(Frames::Wayland)
             }
+            #[cfg(rune_x11)]
             (_, RawWindowHandle::Xlib(handle)) => {
                 x11::Frames::new(u32::try_from(handle.window).ok()?, u32::try_from(handle.visual_id).ok()?, alpha).map(Frames::X11)
             }
+            #[cfg(rune_x11)]
             (_, RawWindowHandle::Xcb(handle)) => x11::Frames::new(handle.window.get(), handle.visual_id?.get(), alpha).map(Frames::X11),
             _ => None,
         }
@@ -95,6 +100,7 @@ impl Frames {
     pub(crate) fn has_alpha(&self) -> bool {
         match self {
             Frames::Wayland(frames) => frames.has_alpha(),
+            #[cfg(rune_x11)]
             Frames::X11(frames) => frames.has_alpha(),
             #[cfg(test)]
             Frames::Fake(frames) => frames.alpha,
@@ -106,6 +112,7 @@ impl Frames {
     pub(crate) fn begin(&mut self, size: (u32, u32)) -> Option<Canvas<'_>> {
         match self {
             Frames::Wayland(frames) => frames.begin(size),
+            #[cfg(rune_x11)]
             Frames::X11(frames) => frames.begin(size),
             #[cfg(test)]
             Frames::Fake(frames) => frames.begin(size),
@@ -116,6 +123,7 @@ impl Frames {
     pub(crate) fn present(&mut self, put: Put<'_>) -> bool {
         match self {
             Frames::Wayland(frames) => frames.present(put),
+            #[cfg(rune_x11)]
             Frames::X11(frames) => frames.present(put),
             #[cfg(test)]
             Frames::Fake(frames) => frames.present(put),
@@ -125,10 +133,11 @@ impl Frames {
     /// Whether the display asked for the window's pixels again since the last call (X11: an
     /// Expose; the server keeps nothing of a window that was covered or not yet mapped).
     /// `wait`: every request the display has had so far is answered first (a round trip).
-    pub(crate) fn exposed(&mut self, wait: bool) -> bool {
+    pub(crate) fn exposed(&mut self, _wait: bool) -> bool {
         match self {
             Frames::Wayland(_) => false,
-            Frames::X11(frames) => frames.exposed(wait),
+            #[cfg(rune_x11)]
+            Frames::X11(frames) => frames.exposed(_wait),
             #[cfg(test)]
             Frames::Fake(_) => false,
         }
@@ -136,6 +145,7 @@ impl Frames {
 
     /// Commits pending double-buffered surface state (such as `xdg_toplevel` size limits)
     /// without attaching a new buffer (Wayland); no-op elsewhere.
+    #[cfg_attr(not(any(test, rune_x11)), allow(irrefutable_let_patterns))]
     pub(crate) fn commit(&self) {
         if let Frames::Wayland(frames) = self {
             frames.commit();
@@ -146,6 +156,7 @@ impl Frames {
     pub(crate) fn forget(&mut self) {
         match self {
             Frames::Wayland(frames) => frames.forget(),
+            #[cfg(rune_x11)]
             Frames::X11(frames) => frames.forget(),
             #[cfg(test)]
             Frames::Fake(frames) => frames.forget(),
@@ -156,9 +167,14 @@ impl Frames {
     /// module's rule). Called before the window's Vulkan surface is made. X11: returns once the
     /// server has every frame sent so far, so what the driver's connection draws lands after
     /// them. Wayland: one connection, nothing to wait for.
-    pub(crate) fn retire(mut self) -> Retired {
-        if let Frames::X11(frames) = &mut self { frames.exposed(true); }
-        Retired(self)
+    pub(crate) fn retire(self) -> Retired {
+        #[cfg(rune_x11)]
+        let mut frames = self;
+        #[cfg(rune_x11)]
+        if let Frames::X11(x11) = &mut frames { x11.exposed(true); }
+        #[cfg(not(rune_x11))]
+        let frames = self;
+        Retired(frames)
     }
 
     /// Whether the display ends a client that sends it a CPU frame while a GPU driver's
@@ -166,6 +182,7 @@ impl Frames {
     fn explicit_sync(&self) -> bool {
         match self {
             Frames::Wayland(frames) => frames.explicit_sync(),
+            #[cfg(rune_x11)]
             Frames::X11(_) => false,
             #[cfg(test)]
             Frames::Fake(frames) => frames.explicit_sync,
@@ -180,6 +197,7 @@ impl Frames {
     pub(crate) fn last(&self) -> Option<(Vec<u8>, (u32, u32))> {
         match self {
             Frames::Wayland(frames) => frames.last(),
+            #[cfg(rune_x11)]
             Frames::X11(frames) => frames.last(),
             #[cfg(test)]
             Frames::Fake(frames) => frames.last(),
@@ -188,6 +206,7 @@ impl Frames {
 }
 
 /// The smallest rectangle around `rects`, cut to `size`; None when it's empty.
+#[cfg_attr(not(rune_x11), allow(dead_code))]
 fn bounds(rects: &[[u32; 4]], size: (u32, u32)) -> Option<[u32; 4]> {
     let all = rects.iter().fold([u32::MAX, u32::MAX, 0, 0], |u, r| [u[0].min(r[0]), u[1].min(r[1]), u[2].max(r[2]), u[3].max(r[3])]);
     let cut = [all[0].min(size.0), all[1].min(size.1), all[2].min(size.0), all[3].min(size.1)];

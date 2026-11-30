@@ -234,3 +234,8 @@ test_group! { native =>
 #[cfg(test)]
 mod tests;
 }
+#[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
+mod wayland_only_tests;
+}
