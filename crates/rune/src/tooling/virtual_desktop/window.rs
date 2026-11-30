@@ -562,11 +562,11 @@ impl Member for Window {
         let queued = self.handle.as_ref().map(WindowHandle::take_headless).unwrap_or_default();
         for event in queued {
             match event {
-                WakeEvent::Window(_, request) => self.request(request, &mut changes),
+                WakeEvent::Window(_, request, _) => self.request(request, &mut changes),
                 WakeEvent::Place(_, place) => self.place(desktop, &place, t),
                 WakeEvent::Position(_, p) => self.move_to(desktop.to_points(p)),
                 WakeEvent::LogicalPosition(_, (x, y)) => self.move_to((x as f32, y as f32)),
-                WakeEvent::Focus(_) if self.life.shown() => { changes.front = true; changes.keys = true; }
+                WakeEvent::Focus(..) if self.life.shown() => { changes.front = true; changes.keys = true; }
                 WakeEvent::ResizeAnchor(_, anchor) => { self.resize_anchor = anchor; self.app.rt_mut().host.set_resize_anchor(anchor); }
                 WakeEvent::SizeLimits(_, limits) => self.limits = limits.as_tuple(),
                 WakeEvent::AspectRatio(_, _) => {}

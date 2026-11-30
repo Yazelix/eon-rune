@@ -82,6 +82,8 @@ mod tests;
 #[derive(Default)]
 pub(in crate::window) struct Native {
     pub(in crate::window) activator: crate::platform::activation::ActivatorSlot,
+    /// The blocking attention binding of an app with `App::attention_wait` (`activation::attend`).
+    pub(in crate::window) attention: crate::platform::activation::attend::Attention,
     /// Unwatched Wayland seat input serial listener guard kept after frame 1 for self-activation.
     pub(in crate::window) wayland_serial: Option<crate::platform::wayland::serial::wire::SerialGuard>,
     /// Whether the CPU renderer or the GPU draws its frames (`linux::cpu_frame`).

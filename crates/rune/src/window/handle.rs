@@ -435,7 +435,7 @@ impl WindowHandle {
     /// pixels; an ordinary window shows without requesting focus.
     pub fn set_visible(&self, visible: bool) {
         let request = if visible { WindowRequest::Show } else { WindowRequest::Hide };
-        self.send(move |slot| WakeEvent::Window(slot, request));
+        self.request_window(request);
     }
     pub fn show(&self) { self.set_visible(true); }
     pub fn hide(&self) { self.set_visible(false); }
@@ -454,21 +454,29 @@ impl WindowHandle {
     }
     /// Focus/activate an already-visible window, restoring it if minimized.
     /// On Wayland this requests attention; use [`activate`](Self::activate) for compositor-authorized focus.
-    pub fn focus(&self) { self.send(WakeEvent::Focus); }
+    pub fn focus(&self) {
+        let at = crate::time::now();
+        self.send(move |slot| WakeEvent::Focus(slot, at));
+    }
     /// Show, restore and activate, creating the window if needed (see `AppHandle::open`).
     /// A default close destroys its host; use App::keep_running to reopen.
     /// Windows added with `App::window` always reopen. Requests made before the loop runs
     /// apply once the window's host starts.
-    pub fn open(&self) { self.send(|slot| WakeEvent::Window(slot, WindowRequest::Open(None))); }
+    pub fn open(&self) { self.request_window(WindowRequest::Open(None)); }
     /// Show, restore and focus the window with an activation token another process forwarded
     /// (`XDG_ACTIVATION_TOKEN` on Wayland, `DESKTOP_STARTUP_ID` on X11), so the compositor
     /// lets it take focus (see [`AppHandle::activate`](crate::AppHandle::activate)).
     /// An empty token or a platform without activation tokens behaves like [`open`](Self::open).
     pub fn activate(&self, token: impl Into<String>) {
         let token = Some(token.into()).filter(|t| !t.is_empty());
-        self.send(move |slot| WakeEvent::Window(slot, WindowRequest::Open(token)));
+        self.request_window(WindowRequest::Open(token));
     }
-    pub fn close(&self) { self.send(|slot| WakeEvent::Window(slot, WindowRequest::Close)); }
+    pub fn close(&self) { self.request_window(WindowRequest::Close); }
+    /// Each request is stamped as it is sent (`App::attention_wait`).
+    fn request_window(&self, request: WindowRequest) {
+        let at = crate::time::now();
+        self.send(move |slot| WakeEvent::Window(slot, request, at));
+    }
     /// Borrow a raw native handle while alive. Platform thread restrictions still apply;
     /// do not retain an extracted pointer beyond the callback.
     pub fn with_raw_handle<R>(&self, f: impl for<'a> FnOnce(winit::raw_window_handle::WindowHandle<'a>) -> R) -> Result<R, String> {
@@ -524,11 +532,11 @@ pub(super) fn extract_startup_activation_token(events: Vec<WakeEvent>) -> (Optio
     for event in events {
         if !seen_hide_or_close {
             match event {
-                WakeEvent::Window(_, WindowRequest::Open(Some(t))) if !t.is_empty() => {
+                WakeEvent::Window(_, WindowRequest::Open(Some(t)), _) if !t.is_empty() => {
                     token = Some(t);
                     continue;
                 }
-                WakeEvent::Window(_, WindowRequest::Hide | WindowRequest::Close) => {
+                WakeEvent::Window(_, WindowRequest::Hide | WindowRequest::Close, _) => {
                     seen_hide_or_close = true;
                 }
                 _ => {}

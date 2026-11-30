@@ -187,6 +187,14 @@ impl Host {
     /// is unavailable.
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     fn wayland_activate(&mut self, token: Option<String>) {
+        if let Some(limit) = self.attention_wait {
+            // Blocks until the compositor has processed it or the deadline passes, so nothing is
+            // in flight when a close queued after it runs (`App::attention_wait`).
+            let at = self.request_at.unwrap_or_else(crate::time::now);
+            let Some(w) = self.win.as_mut() else { return };
+            crate::platform::activation::attend::request(&mut w.native.attention, &w.window, token.as_deref(), at, limit);
+            return;
+        }
         let allow_async = !self.gpu_loss_failed();
         let app_id = crate::windows::effective_app_id(self.app_id.as_deref(), crate::tooling::app_id());
         let Some(w) = self.win.as_mut() else { return };

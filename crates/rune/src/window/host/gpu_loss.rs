@@ -477,8 +477,8 @@ pub(in crate::window) fn classify_latched_wake_event(event: &crate::window::Wake
     use crate::window::WakeEvent;
     match event {
         WakeEvent::App(_) => LatchedWakeAction::DrainApp,
-        WakeEvent::Window(_, WindowRequest::Close | WindowRequest::Hide) => LatchedWakeAction::CloseOrHide,
-        WakeEvent::Focus(_)
+        WakeEvent::Window(_, WindowRequest::Close | WindowRequest::Hide, _) => LatchedWakeAction::CloseOrHide,
+        WakeEvent::Focus(..)
         | WakeEvent::Position(_, _)
         | WakeEvent::LogicalPosition(_, _)
         | WakeEvent::Place(_, _)
