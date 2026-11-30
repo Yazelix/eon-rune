@@ -30,6 +30,23 @@ impl A11yModalMask {
     }
 }
 
+impl Walk {
+    fn content_clip(&self, shift: [f32; 2]) -> Option<accesskit::Rect> {
+        self.clip.map(|r| rect([r.x0 as f32, r.y0 as f32, r.width() as f32, r.height() as f32], shift))
+    }
+
+    pub(super) fn clip_bounds(&self, bounds: accesskit::Rect, shift: [f32; 2]) -> Option<accesskit::Rect> {
+        let Some(clip) = self.content_clip(shift) else { return Some(bounds) };
+        let clipped = bounds.intersect(clip);
+        // The intersection of disjoint boxes can also collapse onto the node's origin.
+        (!clipped.is_empty() || (clipped == bounds && clip.contains(bounds.origin()))).then_some(clipped)
+    }
+
+    pub(super) fn hash_clip(&self, h: &mut impl Hasher) {
+        self.content_clip(self.shift).map(|r| [r.x0, r.y0, r.x1, r.y1].map(f64::to_bits)).hash(h);
+    }
+}
+
 impl RuntimeCore {
     /// Node `i`'s role in the tree, or `None` when it joins its parent.
     pub(crate) fn a11y_role(&self, i: usize) -> Option<Role> {
@@ -56,8 +73,9 @@ impl RuntimeCore {
             image: n.vis.pixels.is_some() || n.vis.surface.is_some(),
         };
         // A control the keyboard reaches (or that declares custom accessibility actions) is always
-        // in the tree, whatever its role says; an explicit `role("group")` with a role description
-        // also enters the tree as a group.
+        // in the tree, whatever its role says; an explicit `role("group")` with a role description,
+        // and a group that clips or scrolls its content (`El::a11y_clip`, `El::a11y_scroll_y`),
+        // also enter the tree as a group.
         let has_custom_actions = handlers.is_some_and(|h| h.custom_a11y_actions.as_deref().is_some_and(|a| !a.is_empty()));
         roles::map(n.role, &cx).or_else(|| {
             let explicit_group_rd = n.role == "group"
@@ -65,7 +83,8 @@ impl RuntimeCore {
                 && n.a11y.more.as_deref()
                     .and_then(|m| m.role_description.as_deref())
                     .is_some_and(|s| !s.trim().is_empty());
-            (input.is_some() || self.can_focus(i) || explicit_group_rd || has_custom_actions).then_some(Role::Group)
+            let viewport = n.role == "group" && n.a11y.more.as_deref().is_some_and(|m| m.clip || m.scroll_y.is_some());
+            (input.is_some() || self.can_focus(i) || explicit_group_rd || has_custom_actions || viewport).then_some(Role::Group)
         })
     }
 
@@ -112,6 +131,7 @@ impl RuntimeCore {
             (&m.description, &m.value, &m.set, &m.shortcut, m.invalid, m.read_only, m.sorted, m.busy,
                 m.row_count, m.column_count, m.row_index, m.column_index).hash(&mut h);
             (&m.role_description, m.multiselectable, m.required, m.has_popup, m.orientation, m.auto_complete, m.current, m.list_start).hash(&mut h);
+            (m.clip, m.scroll_y.map(|v| v.map(f64::to_bits)), m.selected, m.expanded).hash(&mut h);
             [m.labelled_by.as_deref(), m.described_by.as_deref()].map(|k| k.and_then(|k| self.a11y_keyed(i, k)).map(|j| self.a11y_words(j))).hash(&mut h);
             if let Some(r) = m.range { [r.value, r.min, r.max, r.step.unwrap_or(f64::NAN)].map(f64::to_bits).hash(&mut h); }
             self.a11y_active_descendant(i).map(|j| self.tree.nodes[j].id.0).hash(&mut h);
@@ -198,10 +218,14 @@ impl RuntimeCore {
         if let Some(st) = self.scroll.scrolls.get(&n.id).filter(|_| n.scroll.is_some()) {
             [st.offset.to_bits(), st.max.to_bits(), st.x.offset.to_bits(), st.x.max.to_bits()].hash(&mut h);
             [st.drawn_x, st.drawn.y()].map(f32::to_bits).hash(&mut h);
+            if w.clip.is_some() {
+                self.content_to_window(i, [st.drawn_x, st.drawn.y()]).map(f32::to_bits).hash(&mut h);
+            }
         }
         // Its box in its viewport's content space, which scrolling leaves alone.
         let r = rect(self.paint.drawn[i], w.shift);
         [r.x0, r.y0, r.x1, r.y1].map(f64::to_bits).hash(&mut h);
+        w.hash_clip(&mut h);
         w.scrolled.hash(&mut h);
         self.env.scale.to_bits().hash(&mut h);
         self.paint.drawn_scale.get(i).map(|v| v.to_bits()).hash(&mut h);
@@ -387,14 +411,15 @@ impl RuntimeCore {
             if let Some(c) = m.column_index { node.set_column_index(c.saturating_sub(1)); }
         }
         if let Some(level) = n.a11y.level { node.set_level(level.saturating_sub(1) as usize); }
-        if let Some(open) = n.a11y.expanded { node.set_expanded(open); }
+        if let Some(open) = n.a11y.expanded.or_else(|| more.and_then(|m| m.expanded)) { node.set_expanded(open); }
         let checked = n.a11y.checked.or_else(|| (role == Role::RadioButton).then(|| if n.focus.selected { Checked::True } else { Checked::False }));
         if let Some(c) = checked {
             node.set_toggled(match c { Checked::False => Toggled::False, Checked::True => Toggled::True, Checked::Mixed => Toggled::Mixed });
         }
-        // An item of a group reports whether it's the selected one; elsewhere only a selected
-        // item says so (a tree whose container keeps focus).
-        if roles::selectable_item(role) && (n.focus.selected || self.focus_group(i).is_some()) { node.set_selected(n.focus.selected); }
+        if roles::selectable_item(role)
+            && let Some(selected) = more.and_then(|m| m.selected)
+                .or_else(|| (n.focus.selected || self.focus_group(i).is_some()).then_some(n.focus.selected))
+        { node.set_selected(selected); }
         let live = n.a11y.live.or_else(|| roles::default_live(n.role));
         match live {
             Some(crate::LiveRegion::Polite | crate::LiveRegion::Assertive)
@@ -415,17 +440,21 @@ impl RuntimeCore {
             let [x, y] = self.content_to_window(i, [st.drawn_x, st.drawn.y()]);
             shift = [shift[0] + x, shift[1] + y];
             node.set_transform(Affine::translate((-f64::from(x), -f64::from(y))));
-            node.set_clips_children();
-            node.set_scroll_y(st.offset);
-            node.set_scroll_y_min(0.0);
-            node.set_scroll_y_max(st.max.max(0.0));
             if st.x.max > 0.0 {
                 node.set_scroll_x(st.x.offset);
                 node.set_scroll_x_min(0.0);
                 node.set_scroll_x_max(st.x.max);
             }
         }
-        node.set_bounds(rect(self.paint.drawn[i], shift));
+        if scroll.is_some() || more.is_some_and(|m| m.clip) { node.set_clips_children(); }
+        if let Some([offset, min, max]) = scroll.map(|st| [st.offset, 0.0, st.max.max(0.0)])
+            .or_else(|| more.and_then(|m| m.scroll_y))
+        {
+            node.set_scroll_y(offset);
+            node.set_scroll_y_min(min);
+            node.set_scroll_y_max(max);
+        }
+        if let Some(bounds) = w.clip_bounds(rect(self.paint.drawn[i], shift), shift) { node.set_bounds(bounds); }
         // A disabled-but-focusable control (`El::aria_disabled`) can still take assistive focus
         // while activation actions stay gated behind `actionable`.
         if focusable && !n.inert && self.allowed(i) {

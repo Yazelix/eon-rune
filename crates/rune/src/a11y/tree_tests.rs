@@ -1,9 +1,9 @@
 //! Live-region suppression across modal open/close cycles in `A11yTree`.
 
-use accesskit::{Live, Node, NodeId, Role, TreeUpdate};
+use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Point, Rect, Role, TreeId, TreeUpdate};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::{AccessibilityLink, Cx, El, Env, LiveRegion, Runtime, col, row, text};
+use crate::{AccessibilityLink, Cx, El, Env, Link, Live as LiveValue, LiveRegion, Runtime, ScrollSpec, col, el, row, text};
 
 /// Minimal mirror of AccessKit's consumer tree and platform live-region announcement rules
 /// (`accesskit_macos` `event.rs:236-241,299-309`, `accesskit_windows` `adapter.rs:256-263,313-325`,
@@ -813,4 +813,202 @@ fn virtual_articles_in_log_region_and_feed_report_set_size_and_update_incrementa
     assert!(find_json(&sj, "slog").unwrap()["setSize"].is_null());
     assert_eq!(find_json(&sj, "a3").unwrap()["position"], 3);
     assert_eq!(find_json(&sj, "a3").unwrap()["setSize"], 10);
+}
+
+fn mount_a11y<S: 'static>(state: S, view: fn(&S, &mut Cx<S>) -> El, size: (f32, f32)) -> (Runtime<S>, AdapterMirror) {
+    let mut rt = Runtime::new(state, view, size, Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.a11y_activate("Window");
+    let mut mirror = AdapterMirror::default();
+    mirror.init(rt.a11y_update().unwrap());
+    (rt, mirror)
+}
+
+#[test]
+fn read_only_viewport_clips_without_losing_nodes_or_rebuilding_on_repaint() {
+    struct State {
+        clip: bool,
+        clip_x: f32,
+        pan: LiveValue<[f32; 2]>,
+    }
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        let viewport = el().absolute(s.clip_x, 20.0).size(100.0, 80.0);
+        let mut viewport = if s.clip { viewport.a11y_clip() } else { viewport };
+        for (key, x, width) in [("left", 20.0, 40.0), ("right", 120.0, 40.0), ("out", 150.0, 20.0), ("touch", 140.0, 10.0)] {
+            viewport = viewport.child(el().absolute(x - s.clip_x, 15.0).size(width, 20.0).live_offset(&s.pan)
+                .key(key).role("tab").label(key).focusable(true).on_press(|_: &mut State| {}));
+        }
+        viewport = viewport
+            .child(el().absolute(20.0, 10.0).size(10.0, 0.0).key("rule"))
+            .child(el().absolute(60.0, -10.0).size(20.0, 40.0).a11y_clip().child(
+                el().absolute(0.0, -10.0).size(20.0, 60.0).key("nested").role("heading").label("Nested"),
+            ))
+            .child(text("abcdefghijk").absolute(-8.0, 50.0).size(95.0, 22.0).key("text")
+                .selectable(true).link(Link::new(0..6, "inline")).on_link(|_: &mut State, _, _| {}))
+            .child(text("אבגדהוזחטיכלמנסעפצקרשתאבגדהוזח").dir(crate::Direction::Rtl)
+                .absolute(-32.0, 50.0).size(170.0, 22.0).selectable(true).key("rtl"))
+            .child(crate::grid(12, 10.0, 16.0, vec![crate::GridRow::new("grid", vec![], crate::tok::type_::BODY).into()])
+                .absolute(-8.0, 65.0).size(120.0, 16.0).live_offset(&s.pan).key("grid"));
+        if s.clip_x > 40.0 {
+            viewport = viewport.child(crate::text_input(&crate::TextEdit::new("lazy field\n".repeat(6000)), crate::tok::type_::BODY)
+                .absolute(-8.0, 2.0).size(130.0, 70.0).live_offset(&s.pan).key("long"));
+        }
+        el().child(viewport).child(el().absolute(180.0, 20.0).size(30.0, 20.0).key("sibling"))
+    }
+    let pan = LiveValue::new([0.0, 0.0]);
+    let (mut rt, mut mirror) = mount_a11y(State { clip: false, clip_x: 40.0, pan: pan.clone() }, view, (250.0, 150.0));
+    let ids = ["left", "right", "out", "touch", "sibling"].map(|key| mirror.by_key(key).unwrap().0);
+    let [run_id, rtl_id, grid_id] = ["text", "rtl", "grid"].map(|key| mirror.by_key(key).unwrap().1.children()[0]);
+    let ltr_x = |node: &Node| node.bounds().unwrap().x0 + f64::from(node.character_positions().unwrap()[0]);
+    let original_char_x = ltr_x(&mirror.nodes[&run_id]);
+    let original_link = mirror.by_key("inline").unwrap().1.bounds().unwrap();
+    let rtl_x = |node: &Node| {
+        assert_eq!(node.text_direction(), Some(accesskit::TextDirection::RightToLeft));
+        node.character_positions().unwrap().iter().map(|&x| node.bounds().unwrap().x1 - f64::from(x)).collect::<Vec<_>>()
+    };
+    let original_rtl_x = rtl_x(&mirror.nodes[&rtl_id]);
+
+    rt.update(|s, tx| { s.clip = true; tx.instant(); });
+    rt.frame(0.0);
+    mirror.apply(rt.a11y_update().unwrap());
+    let viewport_id = mirror.parent[&ids[0]];
+    assert!(mirror.nodes[&viewport_id].clips_children());
+    assert_eq!(mirror.nodes[&viewport_id].bounds(), Some(Rect::new(40.0, 20.0, 140.0, 100.0)));
+    assert_eq!(&mirror.nodes[&viewport_id].children()[..4], &ids[..4]);
+    for (key, id, bounds) in [
+        ("left", ids[0], Some(Rect::new(40.0, 35.0, 60.0, 55.0))),
+        ("right", ids[1], Some(Rect::new(120.0, 35.0, 140.0, 55.0))),
+        ("out", ids[2], None),
+        ("touch", ids[3], None),
+    ] {
+        let (current_id, node) = mirror.by_key(key).unwrap();
+        assert_eq!((current_id, node.label(), node.bounds()), (id, Some(key), bounds), "{key}");
+        assert!(node.supports_action(Action::Click) && node.supports_action(Action::Focus));
+        assert_no_scroll_actions(node);
+    }
+    assert_no_scroll_actions(&mirror.nodes[&viewport_id]);
+    assert_eq!(mirror.by_key("nested").unwrap().1.bounds(), Some(Rect::new(100.0, 20.0, 120.0, 50.0)));
+    assert_eq!(mirror.by_key("rule").unwrap().1.bounds(), Some(Rect::new(60.0, 30.0, 70.0, 30.0)));
+    assert_eq!(mirror.nodes[&run_id].bounds().unwrap().x0, 40.0);
+    assert_eq!(ltr_x(&mirror.nodes[&run_id]), original_char_x);
+    assert!(original_link.x0 < 40.0);
+    assert_eq!(mirror.by_key("inline").unwrap().1.bounds().unwrap().x0, 40.0);
+    let rtl = &mirror.nodes[&rtl_id];
+    assert_eq!(rtl.bounds().map(|r| (r.x0, r.x1)), Some((40.0, 140.0)));
+    let clipped_x = rtl_x(rtl);
+    assert!(clipped_x.len() == original_rtl_x.len()
+        && clipped_x.iter().zip(original_rtl_x).all(|(x, original)| (x - original).abs() < 1e-4));
+    assert_eq!(mirror.nodes[&grid_id].bounds(), Some(Rect::new(40.0, 85.0, 140.0, 100.0)));
+
+    let paints = rt.paint_count();
+    rt.frame(0.0);
+    assert!(rt.paint_count() > paints);
+    assert!(rt.a11y_update().is_none(), "an unchanged repaint must skip the whole tree walk");
+
+    rt.update(|s, tx| { s.clip_x = 50.0; tx.instant(); });
+    rt.frame(0.0);
+    mirror.apply(rt.a11y_update().unwrap());
+    assert_eq!(mirror.by_key("left").unwrap().1.bounds().unwrap().x0, 50.0);
+
+    // Shape one waiting paragraph without painting or changing the clip, as a lazy-fill-only turn.
+    use crate::text::TextLayout::Paragraphs;
+    let i = rt.tree.nodes.iter().position(|n| n.key.as_deref() == Some("long")).unwrap();
+    let spec = rt.tree.nodes[i].text.clone().unwrap();
+    let Paragraphs(waiting) = rt.text.layout_text(&spec.as_text_input(1.0, true), true, 1.0, Some(120.0), parley::Alignment::Start, None)
+        else { panic!("expected paragraph layout") };
+    rt.core_mut().tree.nodes[i].text_layout = Some(Paragraphs(waiting.clone()));
+    mirror.apply(rt.a11y_update().unwrap());
+    let (filled, _) = rt.text.fill_paragraphs(&waiting, std::time::Duration::ZERO, (0.0, 100.0), f32::INFINITY).unwrap();
+    assert!(filled.waiting());
+    rt.core_mut().tree.nodes[i].text_layout = Some(Paragraphs(filled));
+    let delta = rt.a11y_update().expect("lazy fill changes long-field lines");
+    assert!(delta.nodes.iter().any(|(_, n)| n.class_name() == Some(super::tree::LINE_CLASS) && n.bounds().is_some_and(|b| b.x0 == 50.0)));
+    mirror.apply(delta);
+
+    let commits = rt.stats.commits;
+    for (offset, expected) in [(-45.0, Some(Rect::new(105.0, 35.0, 125.0, 55.0))), (-130.0, None)] {
+        pan.set([offset, 0.0]);
+        rt.frame(0.0);
+        assert_eq!(rt.stats.commits, commits, "live movement must exercise paint-only invalidation");
+        let delta = rt.a11y_update().expect("move clipped children without committing");
+        assert!(delta.nodes.iter().any(|(id, node)| *id == ids[2] && node.bounds() == expected));
+        mirror.apply(delta);
+    }
+    assert_eq!(["left", "sibling"].map(|key| mirror.by_key(key).unwrap().0), [ids[0], ids[4]]);
+}
+
+fn assert_no_scroll_actions(node: &Node) {
+    for action in [Action::ScrollUp, Action::ScrollDown, Action::ScrollLeft, Action::ScrollRight,
+        Action::ScrollIntoView, Action::ScrollToPoint, Action::SetScrollOffset]
+    {
+        assert!(!node.supports_action(action), "{action:?} on {:?}", node.author_id());
+    }
+}
+
+#[test]
+fn read_only_scroll_metadata_is_exact_and_passive() {
+    fn view(offset: &f64, _: &mut Cx<f64>) -> El {
+        col().child(el().key("agents").role("complementary").label("Agents").a11y_scroll_y(*offset, -1.25, 100.5)
+            .child(el().key("agent").role("button").focusable(true).on_press(|_: &mut f64| {})))
+            .child(el().key("nonfinite").a11y_scroll_y(f64::NAN, 0.0, 1.0))
+            .child(el().key("inverted").a11y_scroll_y(0.0, 5.0, 4.0))
+            .child(el().key("native").size(40.0, 40.0).scroll(ScrollSpec { stick_bottom: false })
+                .a11y_scroll_y(99.0, -1.0, 999.0).child(el().size(40.0, 100.0)))
+    }
+    let (mut rt, mirror) = mount_a11y(12.75, view, (120.0, 120.0));
+    let (id, node) = mirror.by_key("agents").unwrap();
+    let scroll_y = |node: &Node| (node.scroll_y(), node.scroll_y_min(), node.scroll_y_max());
+    assert_eq!(scroll_y(node), (Some(12.75), Some(-1.25), Some(100.5)));
+    assert!(node.transform().is_none() && !node.clips_children());
+    assert_no_scroll_actions(node);
+    assert_no_scroll_actions(mirror.by_key("agent").unwrap().1);
+    for key in ["nonfinite", "inverted"] {
+        assert_eq!(scroll_y(mirror.by_key(key).unwrap().1), (None, None, None));
+    }
+    let (_, native) = mirror.by_key("native").unwrap();
+    assert_eq!(scroll_y(native), (Some(0.0), Some(0.0), Some(60.0)));
+    assert!(native.supports_action(Action::SetScrollOffset));
+    assert!(!rt.a11y_action(&ActionRequest { action: Action::SetScrollOffset, target_tree: TreeId::ROOT,
+        target_node: id, data: Some(ActionData::SetScrollOffset(Point { x: 0.0, y: 30.0 })) }));
+
+    rt.update(|offset, _| *offset = 25.5);
+    rt.frame(0.0);
+    let delta = rt.a11y_update().unwrap();
+    assert!(delta.nodes.iter().any(|(key, node)| *key == id && scroll_y(node) == (Some(25.5), Some(-1.25), Some(100.5))));
+}
+
+#[test]
+fn read_only_selection_and_expansion_have_explicit_false_without_actions() {
+    fn view(state: &(bool, bool), _: &mut Cx<(bool, bool)>) -> El {
+        let control = |key, role| el().size(36.0, 20.0).key(key).role(role).label(key)
+            .focusable(true).on_press(|_: &mut (bool, bool)| {});
+        col().child(row().role("tablist").child(control("tab", "tab").a11y_selected(state.0))
+            .child(control("other", "tab").a11y_selected(!state.0)).child(control("unset-tab", "tab")))
+            .child(control("pane", "button").a11y_expanded(state.1))
+            .child(control("other-pane", "button").a11y_expanded(!state.1))
+            .child(control("unset-pane", "button"))
+            .child(control("interactive", "button").expanded(true).a11y_expanded(false))
+    }
+    let (mut rt, mirror) = mount_a11y((true, true), view, (150.0, 150.0));
+    for (key, selected, expanded) in [
+        ("tab", Some(true), None), ("other", Some(false), None), ("unset-tab", None, None),
+        ("pane", None, Some(true)), ("other-pane", None, Some(false)), ("unset-pane", None, None),
+    ] {
+        let (_, node) = mirror.by_key(key).unwrap();
+        assert_eq!((node.is_selected(), node.is_expanded()), (selected, expanded), "{key}");
+        assert!(node.supports_action(Action::Click) && node.supports_action(Action::Focus), "{key}");
+        assert!(!node.supports_action(Action::Expand) && !node.supports_action(Action::Collapse), "{key}");
+    }
+    let (_, interactive) = mirror.by_key("interactive").unwrap();
+    assert_eq!(interactive.is_expanded(), Some(true));
+    assert!(interactive.supports_action(Action::Collapse) && !interactive.supports_action(Action::Expand));
+
+    for (key, selection_only) in [("tab", true), ("pane", false)] {
+        let id = mirror.by_key(key).unwrap().0;
+        rt.update(|s, _| if selection_only { s.0 = false; } else { s.1 = false; });
+        rt.frame(0.0);
+        let delta = rt.a11y_update().unwrap();
+        let node = &delta.nodes.iter().find(|(key, _)| *key == id).unwrap().1;
+        assert_eq!(if selection_only { node.is_selected() } else { node.is_expanded() }, Some(false));
+    }
 }
