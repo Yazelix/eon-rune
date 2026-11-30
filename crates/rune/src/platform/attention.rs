@@ -148,6 +148,27 @@ pub(crate) fn act<B>(state: &State<B>, token: bool, found: bool, stale: bool) ->
     }
 }
 
+/// Which path a Wayland request takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Route {
+    /// The blocking, serial-less attend (`activation::attend`), waiting at most this long.
+    Attend(Duration),
+    /// Upstream's non-blocking `activation::Activator`, whose token carries the latest input
+    /// serial and so may grant focus.
+    Activator,
+}
+
+/// The path of a Wayland focus (`attention_only` false) or `WindowHandle::request_attention`
+/// (true) request. Attention never takes the `Activator`: a serial could grant focus, which an
+/// attention-only request must not do. Without `App::attention_wait` it waits for nothing.
+pub(crate) fn route(attention_only: bool, wait: Option<Duration>) -> Route {
+    match (attention_only, wait) {
+        (_, Some(limit)) => Route::Attend(limit),
+        (true, None) => Route::Attend(Duration::ZERO),
+        (false, None) => Route::Activator,
+    }
+}
+
 /// The longest wait a request gets: a larger `App::attention_wait` limit counts as this.
 pub(crate) const LONGEST: Duration = Duration::from_secs(24 * 60 * 60);
 

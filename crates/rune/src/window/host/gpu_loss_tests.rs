@@ -147,6 +147,8 @@ fn latched_window_and_wake_events_drop_view_input_and_redraws_while_keeping_clos
     );
     assert_eq!(classify_latched_wake_event(&WakeEvent::Live(0)), LatchedWakeAction::Drop);
     assert_eq!(classify_latched_wake_event(&WakeEvent::Focus(0, crate::time::now())), LatchedWakeAction::NonGpuShell);
+    // A GPU-failed window ignores attention (`WindowHandle::request_attention`).
+    assert_eq!(classify_latched_wake_event(&WakeEvent::Attention(0, crate::time::now())), LatchedWakeAction::Drop);
     assert_eq!(
         classify_latched_wake_event(&WakeEvent::ColorScheme(0, crate::ColorScheme::Dark)),
         LatchedWakeAction::NonGpuShell,

@@ -121,6 +121,28 @@ fn a_request_waits_only_on_a_ready_window_while_it_is_fresh() {
 }
 
 #[test]
+fn attention_never_takes_the_serial_activator() {
+    let limit = Duration::from_secs(5);
+    // (attention_only, attention_wait) -> route
+    let rows = [
+        (true, None, Route::Attend(Duration::ZERO)),
+        (true, Some(limit), Route::Attend(limit)),
+        (true, Some(Duration::ZERO), Route::Attend(Duration::ZERO)),
+        (false, Some(limit), Route::Attend(limit)),
+        (false, None, Route::Activator),
+    ];
+    for (attention_only, wait, want) in rows {
+        assert_eq!(route(attention_only, wait), want, "attention_only={attention_only} wait={wait:?}");
+    }
+    // A zero limit makes every attention request stale on arrival: it never binds or waits, and
+    // with no token it can only ask winit for urgency (winit's token request sets no serial).
+    let at = crate::time::now();
+    let stale = crate::time::now() >= deadline(at, Duration::ZERO);
+    assert!(stale && !binds(&State::<()>::Unprobed, stale));
+    assert_eq!(act(&State::Ready(()), false, true, stale), Act::Urgent);
+}
+
+#[test]
 fn only_a_fresh_request_on_an_unprobed_window_binds() {
     assert!(binds(&State::<()>::Unprobed, false));
     assert!(!binds(&State::<()>::Unprobed, true), "a stale request never waits, so it never binds");
