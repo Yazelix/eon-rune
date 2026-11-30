@@ -171,11 +171,10 @@ fn run_configured(factory: Factory, args: Args, accessory: bool) -> Result<(), S
         }
         builder.with_activate_ignoring_other_apps(false);
     }
-    // The first window is made and drawn as AppKit starts to launch, not after it has finished:
-    // on macOS 27 AppKit's own launch work takes 30,000 to 55,000 µs after
-    // `applicationWillFinishLaunching:`. `RUNE_WINDOW_AFTER_LAUNCH` keeps the old order.
+    // A Launch Services launch draws its first window as AppKit starts to launch, 30,000 to
+    // 55,000 µs early on macOS 27 (`launch::early_window`; `RUNE_WINDOW_AFTER_LAUNCH` keeps it late).
     #[cfg(target_os = "macos")]
-    if !accessory && std::env::var_os("RUNE_WINDOW_AFTER_LAUNCH").is_none() {
+    if !accessory && beside.window_before_launch() {
         use winit::platform::macos::EventLoopBuilderExtMacOS;
         builder.with_init_before_finish_launching(true);
     }

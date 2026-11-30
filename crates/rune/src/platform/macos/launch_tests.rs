@@ -16,6 +16,18 @@ fn only_an_unplaced_app_that_comes_to_the_front_raises_its_role() {
     assert!(!raises(None, true));
 }
 
+/// The window is made during the launch only when the task's first role is default, which
+/// Launch Services gives the apps it starts: no role (an exec'd child, a test), a placed app,
+/// an unread role and `RUNE_WINDOW_AFTER_LAUNCH` make it after.
+#[test]
+fn only_a_launch_services_launch_makes_its_window_during_the_launch() {
+    assert!(early_window(Some(TASK_DEFAULT_APPLICATION), false));
+    assert!(!early_window(Some(TASK_DEFAULT_APPLICATION), true));
+    assert!(!early_window(Some(TASK_UNSPECIFIED), false));
+    assert!(!early_window(Some(TASK_FOREGROUND_APPLICATION), false));
+    assert!(!early_window(None, false));
+}
+
 /// The raised role goes back only when the app isn't the active one after its launch and the
 /// role is still the one Rune set: an active app keeps it, and a role the system has set since
 /// (the app left the front) is the system's.
