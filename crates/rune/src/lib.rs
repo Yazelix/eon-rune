@@ -286,6 +286,7 @@ pub use frame::encoded::FrameCacheCounts;
 pub use frame::encoded::FrameEncoded;
 pub use frame::encoded::FrameOutcome;
 pub use frame::after_presented::PresentedOutcome;
+pub use frame::encoded::FrameSkip;
 pub use frame::presented::FramePresented;
 #[cfg(feature = "frame-profile")]
 #[doc(hidden)]

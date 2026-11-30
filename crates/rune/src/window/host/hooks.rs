@@ -74,3 +74,11 @@ test_group! { native =>
 #[path = "attention_native_tests.rs"]
 mod attention_native_tests;
 }
+
+#[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+#[path = "skip_reason_native_tests.rs"]
+mod skip_reason_native;
+}

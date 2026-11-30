@@ -69,7 +69,7 @@ fn apply_missed_core(
     if !stepped { state.app.covered_wake(); }
     state.clipboard.flush_core(state.app.rt_mut());
     crate::haptics::flush_live(state.app.rt_mut(), false);
-    state.reports.skipped();
+    state.reports.skipped(missed.skip());
     effects
 }
 
@@ -99,7 +99,7 @@ fn apply_lost_present_core(
     *surface_ok = false;
     *presented = None;
     *idle = true;
-    reports.skipped();
+    reports.skipped(crate::FrameSkip::Surface);
     match surface_retries.loss_retry(now, policy, software_available) {
         Some(at) => {
             let _ = backoff.step(BackoffEvent::At(at));
@@ -157,11 +157,26 @@ impl Host {
         if occluded { self.app.set_live_visible(false); }
     }
 
+    /// A hidden launcher's acquire miss: its cached first frame goes stale and it backs off on
+    /// its own, then reports why (`FrameEncoded::skipped`). A terminal GPU loss reports nothing.
+    pub(super) fn hidden_missed(&mut self, missed: Missed) {
+        if self.poll_gpu_loss() { return; }
+        let Some(l) = self.win.as_mut() else { return };
+        l.first_frame.missed();
+        l.backoff_step(BackoffEvent::HiddenMissed {
+            preparing: l.first_frame.deadline().is_some(),
+            now: crate::time::now(),
+        });
+        crate::haptics::flush_live(self.app.rt_mut(), false);
+        self.frame_reports.skipped(missed.skip());
+    }
+
     /// A frame for a window that's hidden, covered, asleep or minimised: while shown, what it
     /// would have run runs without drawing (`covered_step`). It isn't live: a minimize X11
     /// reports with no event lands here first, and the frame that next draws settles.
     pub(in crate::window) fn covered_frame(&mut self) {
         self.reset_frame_hold();
+        if self.poll_gpu_loss() { return; }
         let Some(l) = self.win.as_mut() else { return };
         l.timer_frame.drawn();
         l.presented = None;
@@ -177,7 +192,7 @@ impl Host {
             self.app.covered_wake();
             let _ = self.app.rt_mut().take_hold_frame();
             self.clipboard.flush_core(self.app.rt_mut());
-            self.frame_reports.skipped();
+            self.frame_reports.skipped(crate::FrameSkip::Covered);
         }
         crate::haptics::flush_live(self.app.rt_mut(), false);
     }
