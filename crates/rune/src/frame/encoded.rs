@@ -17,6 +17,7 @@ pub struct FrameEncoded {
     at: Instant,
     present_returned: Option<Instant>,
     outcome: FrameOutcome,
+    skip: Option<FrameSkip>,
     window: Option<Rc<str>>,
     seq: u64,
     presents_at: Option<Instant>,
@@ -38,8 +39,29 @@ pub enum FrameOutcome {
     /// no drawable and encoded nothing.
     Unchanged,
     /// Due but not drawn: the window is covered, minimised or occluded, or no drawable came in
-    /// time. The runtime may still have stepped.
+    /// time, or its surface needs fixing first. The runtime may still have stepped.
+    /// [`FrameEncoded::skipped`] says which.
     Skipped,
+}
+
+/// Why a window skipped a frame: [`FrameEncoded::skipped`]. It says why this frame drew
+/// nothing, not whether the surface changed since the last frame drawn.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameSkip {
+    /// The window isn't on screen: covered, minimised or occluded, or its displays asleep.
+    Covered,
+    /// No drawable came in time, or acquiring one failed in a way Rune retries (a validation
+    /// error under the default GPU-loss policy), or the CPU renderer had no free buffer. A
+    /// later frame tries again.
+    Timeout,
+    /// The surface was out of date or lost and reconfiguring didn't bring it back, refused its
+    /// configuration, or its device is gone; or the frame needs the GPU, which is starting.
+    /// Rune reconfigures, replaces or hands the surface over before a later frame draws: under
+    /// the default policy that may replace the device too; under `GpuLossPolicy::Terminal` it
+    /// keeps the device or gives the window up. Until a frame is `Drawn`, what is on screen may
+    /// not match the window.
+    Surface,
 }
 
 impl FrameEncoded {
@@ -48,6 +70,9 @@ impl FrameEncoded {
     pub fn at(&self) -> Instant { self.at }
 
     pub fn outcome(&self) -> FrameOutcome { self.outcome }
+
+    /// For `Skipped`, why the window drew nothing; `None` for every other outcome.
+    pub fn skipped(&self) -> Option<FrameSkip> { self.skip }
 
     /// The window's key (`WindowSpec::new`; `"main"` for `App::run`).
     pub fn window(&self) -> Option<&str> { self.window.as_deref() }
@@ -163,7 +188,7 @@ impl FrameReports {
         if r.hook.is_some() {
             let at = at?;
             let encode_ms = (at.saturating_duration_since(started).as_secs_f64() * 1000.0 - update_ms).max(0.0);
-            self.report(FrameOutcome::Drawn, at, present_returned, presents_at, Some((started, update_ms, encode_ms)), urgent_admitted);
+            self.report((FrameOutcome::Drawn, None), at, present_returned, presents_at, Some((started, update_ms, encode_ms)), urgent_admitted);
         } else {
             r.seq += 1;
         }
@@ -174,17 +199,17 @@ impl FrameReports {
     pub(crate) fn unchanged(&mut self, presents_at: Option<Instant>) {
         let Some(r) = self.0.as_mut() else { return };
         if r.hook.is_some() {
-            self.report(FrameOutcome::Unchanged, crate::time::now(), None, presents_at, None, false);
+            self.report((FrameOutcome::Unchanged, None), crate::time::now(), None, presents_at, None, false);
         } else {
             r.seq += 1;
         }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn skipped(&mut self) {
+    pub(crate) fn skipped(&mut self, why: FrameSkip) {
         let Some(r) = self.0.as_mut() else { return };
         if r.hook.is_some() {
-            self.report(FrameOutcome::Skipped, crate::time::now(), None, None, None, false);
+            self.report((FrameOutcome::Skipped, Some(why)), crate::time::now(), None, None, None, false);
         } else {
             r.seq += 1;
         }
@@ -192,7 +217,7 @@ impl FrameReports {
 
     fn report(
         &mut self,
-        outcome: FrameOutcome,
+        (outcome, skip): (FrameOutcome, Option<FrameSkip>),
         at: Instant,
         present_returned: Option<Instant>,
         presents_at: Option<Instant>,
@@ -206,6 +231,7 @@ impl FrameReports {
             at,
             present_returned,
             outcome,
+            skip,
             window: r.window.clone(),
             seq: r.seq,
             presents_at,

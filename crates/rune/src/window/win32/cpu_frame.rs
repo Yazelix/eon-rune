@@ -409,10 +409,12 @@ impl FrameHost for CpuWindowFrame<'_> {
                 if let Some(l) = self.host.win.as_mut() {
                     l.backoff_step(BackoffEvent::At(crate::time::now() + TIMER_FRAME));
                 }
+                if !self.host.gpu_loss_failed() { self.host.frame_reports.skipped(crate::FrameSkip::Surface); }
                 return RenderPrep::Abort;
             }
             eprintln!("rune: no memory for a {width} x {height} frame buffer");
             l.backoff_step(BackoffEvent::At(crate::time::now() + TIMER_FRAME));
+            if !self.host.gpu_loss_failed() { self.host.frame_reports.skipped(crate::FrameSkip::Timeout); }
             return RenderPrep::Abort;
         };
         let stride = dib.stride();
@@ -462,6 +464,7 @@ impl FrameHost for CpuWindowFrame<'_> {
                 if !handing_over {
                     self.host.idle = false;
                     if let Some(l) = self.host.win.as_mut() { l.backoff_step(BackoffEvent::At(crate::time::now() + TIMER_FRAME)); }
+                    if !self.host.gpu_loss_failed() { self.host.frame_reports.skipped(crate::FrameSkip::Surface); }
                     return RenderPrep::Abort;
                 }
                 RenderPrep::Ready(None)
