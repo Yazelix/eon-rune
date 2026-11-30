@@ -379,9 +379,14 @@ fn native_shared_creation_forces_geometry_before_draw_and_recreation() {
             }
             let actual = self.seen.lock().unwrap().geometry[0];
             let h = &mut self.host;
+            h.app.rt_mut().a11y_activate("Shared creation");
+            h.app.with_driver(&mut |rt, app| { rt.frame(app, 0.0); });
+            assert!(h.app.rt().find("proxy").is_some());
             h.hide(el);
             assert!(h.win.is_none(), "Wayland recreation must allocate a new native window");
             h.try_create(el, None, false).unwrap();
+            h.app.with_driver(&mut |rt, app| { rt.frame(app, 0.0); });
+            assert!(h.app.rt().find("proxy").is_none(), "recreated window must start with AT inactive");
             let seen = self.seen.lock().unwrap();
             assert_eq!(seen.geometry.first(), Some(&actual));
             assert_eq!(seen.geometry.last(), Some(&actual), "equal native recreation forces its initial geometry");
@@ -398,7 +403,9 @@ fn native_shared_creation_forces_geometry_before_draw_and_recreation() {
     let drawn = seen.clone();
     let ready = seen.clone();
     let created = seen.clone();
-    let app = crate::App::new(AppSpec::new("Shared creation", (300.0, 200.0), || Arc::new(Mutex::new(Created::default())), |_, _| crate::el()))
+    let app = crate::App::new(AppSpec::new("Shared creation", (300.0, 200.0), || Arc::new(Mutex::new(Created::default())), |_, cx| {
+        crate::el().children(cx.a11y_active().then(|| crate::el().size(20.0, 20.0).key("proxy").role("button").label("Proxy")))
+    }))
         .init(move || state)
         .keep_running()
         .float_on_open()

@@ -21,7 +21,9 @@ impl RuntimeCore {
     ) -> bool {
         let Some(c) = slot.element.filter(|_| crate::a11y::roles::leaf_control(slot.role)) else { return false };
         let n = &self.tree.nodes[i];
-        if n.is_secure() || n.input.is_some() || self.can_focus(i) || n.handlers.get().is_some_and(|h| h.has_primary()) { return false; }
+        if n.is_secure() || n.input.is_some() || self.can_focus(i) || n.handlers.get().is_some_and(|h| h.has_primary())
+            || n.a11y.more.as_deref().is_some_and(|m| m.focused || m.actions.is_some_and(|bits| bits.contains(&true)))
+        { return false; }
         let Some(name) = spoken.entry(c).or_insert_with(|| self.a11y_control_words(c, slot.role, rels)).as_deref() else { return false };
         match n.text.as_deref() {
             Some(t) => {
@@ -63,6 +65,7 @@ impl RuntimeCore {
         let mut long_fields = Vec::new();
         let mut modal_hidden_live = Vec::new();
         let mut focus = ROOT;
+        let mut proxy_focus = None;
         let focused = self.focused_index();
         let has_sticky = self.tree.has_sticky();
         let content = self.a11y_content_prints();
@@ -158,6 +161,9 @@ impl RuntimeCore {
                     }
                 }
                 kids.push((w.slot, id));
+                if n.a11y.more.as_deref().is_some_and(|m| m.focused) && self.allowed(i) && !n.inert {
+                    proxy_focus.get_or_insert(id);
+                }
                 if focused == Some(i) {
                     focus = self.link_focus().filter(|&k| n.text.as_ref().is_some_and(|t| k < t.cold.links.len()))
                         .map_or(id, |k| link_id(n.id, k));
@@ -179,7 +185,7 @@ impl RuntimeCore {
         for (k, s) in slots.iter_mut().enumerate() {
             s.print = mix(mix(s.print, kid_prints[k]), s.set_size.map_or(0, |(n, _)| n as u64 + 1));
         }
-        Found { slots, kids, focus, scrollers, sticky_nodes, long_fields, modal_hidden_live }
+        Found { slots, kids, focus: proxy_focus.unwrap_or(focus), proxy_focus, scrollers, sticky_nodes, long_fields, modal_hidden_live }
     }
 
     /// The nodes of `found` whose `changed` flag is set, built, with their lines and links:

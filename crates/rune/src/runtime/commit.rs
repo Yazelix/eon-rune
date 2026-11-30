@@ -157,6 +157,8 @@ pub(crate) struct CommitState {
     /// Commit kind applied on this frame, drained by the trace writer (`"animate"`, `"unprompted"`, etc.).
     last_commit_kind: Option<&'static str>,
     pub(crate) commits: u64,
+    /// Native accessibility activity as seen by a view that has read it.
+    pub(crate) a11y_view: Option<bool>,
     /// Commits whose cause was not purely `CommitWhy::VIRTUAL` (the initial commit counts).
     pub(crate) non_virtual_commits: u64,
     commit_gen: u64,
@@ -223,6 +225,7 @@ impl CommitState {
             memo_since: 0,
             apply_scratch: Default::default(),
             commits: 0,
+            a11y_view: None,
             non_virtual_commits: 0,
             commit_gen: 0,
             text_epoch: 0,
@@ -568,6 +571,8 @@ impl CommitState {
 /// type has no Scene, growth tracks, reveal tracks, draw instances, or mutable app state.
 pub(super) struct Measurement<'a> {
     pub(super) app: &'a dyn ViewDriver,
+    pub(super) a11y_active: bool,
+    pub(super) a11y_view: Option<&'a mut Option<bool>>,
     pub(super) env: Env,
     pub(super) window_key: Option<Rc<str>>,
     pub(super) viewport: (f32, f32),
