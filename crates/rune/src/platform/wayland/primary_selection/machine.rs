@@ -311,10 +311,13 @@ pub(crate) enum Event {
     DataOffer { seat: SeatId, offer_id: OfferId },
     OfferMime { offer_id: OfferId, mime_type: String },
     Selection { seat: SeatId, offer_id: Option<OfferId> },
+    // Unused: the fork exports and reads PRIMARY through the clipboard worker (`clipboard/primary.rs`).
+    #[allow(dead_code)]
     RequestWrite { text: String, serial: Option<(SeatId, u32)> },
     SourceSend { source_id: SourceId, mime_type: String, fd_id: WriteFdId },
     WriterFinished,
     SourceCancelled { source_id: SourceId },
+    #[allow(dead_code)]
     RequestRead { target: String, preferred_seat: Option<SeatId> },
     ReadFinished { attempt: Attempt, outcome: ReadOutcome },
     DisplayLost,

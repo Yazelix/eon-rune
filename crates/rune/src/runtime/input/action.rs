@@ -81,6 +81,7 @@ pub(in crate::runtime) enum Action {
     /// A `Tx::open_url_then` callback and what came of the open.
     UrlOpened(crate::open_url::OpenedFn, Result<(), crate::open_url::OpenUrlError>),
     Focus(String, f32, f32),
+    PrimaryPaste(String, f32, f32),
     /// A text field's menu: the field, the window point it opens at, and the window point where a
     /// press asked for it (none from the keyboard).
     FieldMenu(String, (f32, f32), Option<(f32, f32)>),
@@ -248,7 +249,7 @@ fn handler_name(action: &Action) -> &'static str {
         Action::ScreenLayout(..) => "on_screen_layout",
         Action::Files(_) => "on_drop_files",
         Action::Ime(_) | Action::FinishIme { .. } => "a text input's edit",
-        Action::Paste(..) => "on_paste",
+        Action::Paste(..) | Action::PrimaryPaste(..) => "on_paste",
         Action::ClipboardRead(..) => "a `read_clipboard` callback",
         Action::CopyImageDone(..) => "a `copy_image_then` callback",
         Action::FileDialog(..) => "a file dialog callback",
@@ -309,11 +310,28 @@ pub(in crate::runtime) fn order_drag_ends(queue: ActionQueue, ended: Vec<(String
 impl RuntimeCore {
     /// Runs `action`'s handlers; debug builds warn when they block the main thread.
     pub(in crate::runtime) fn run_action(&mut self, app: &mut dyn AppDriver, action: Action, tx: &mut Tx) -> bool {
+        let selects = cfg!(target_os = "linux") && matches!(action, Action::Key { .. } | Action::Physical(..) | Action::Focus(..) | Action::A11y(..));
+        let previous_check = tx.take_cold(|c| &mut c.primary_check);
+        let before = (selects && previous_check.is_none() && !self.primary_edit_pending(tx)).then(|| self.primary_selection(app));
+        let previous_primary = tx.take_cold(|c| &mut c.primary.copy);
         #[cfg(debug_assertions)]
         let (name, path, at) = (handler_name(&action), stall_path(&action).map(str::to_owned), self.handler_location(&action));
         let stall = crate::tooling::perf_warn::Stall::start();
         let timed = self.interaction_note(&action).map(|note| (note, crate::time::now()));
         let ran = self.dispatch_action(app, action, tx);
+        if tx.cold().is_some_and(|c| matches!(c.primary.copy, Some(crate::clipboard::primary::Export::Explicit(_)))) {
+            tx.cold_mut().primary_check = None;
+        } else if previous_check.is_some() {
+            tx.cold_mut().primary_check = previous_check;
+        } else if tx.cold().is_some_and(|c| c.primary_check.is_some()) {
+            let check = if self.primary_edit_pending(tx) { None } else { before };
+            tx.cold_mut().primary_check = check;
+        } else if let Some(before) = before {
+            self.export_primary_selection(app, before, tx);
+        }
+        if previous_primary.is_some() && tx.cold().is_none_or(|c| c.primary.copy.is_none()) {
+            tx.cold_mut().primary.copy = previous_primary;
+        }
         if ran && let Some((note, started)) = timed { self.interaction_ran(note, started); }
         #[cfg(debug_assertions)]
         if ran && name.starts_with("on_") { self.commit.watch.meter.handler(name, path.as_deref(), at); }
@@ -639,6 +657,7 @@ impl RuntimeCore {
                 true
             }
             Action::Focus(path, x, y) => self.focus_input(app, path, x, y, &mut one),
+            Action::PrimaryPaste(path, x, y) => self.primary_paste_action(app, path, x, y, &mut one),
             Action::FieldMenu(path, at, local) => self.field_menu(app, path, at, local, &mut one),
             Action::HandleDrag(x, y) => self.drag_field_handle_view(app, x, y),
             Action::Blur => {

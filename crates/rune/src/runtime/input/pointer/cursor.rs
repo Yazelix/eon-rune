@@ -38,8 +38,10 @@ impl RuntimeCore {
         }
         let Some(held) = self.pointer.press.held() else {
             if self.edit.selectable.phase.drag_active() {
+                let before = cfg!(target_os = "linux").then(|| self.primary_text_selection()).flatten();
                 self.selection_drag(x, y);
                 self.edge_scroll_moved(x, y);
+                self.export_primary_text(app, before);
             }
             return;
         };
@@ -55,8 +57,10 @@ impl RuntimeCore {
         if let Some(held) = self.pointer.press.held_mut() {
             held.moved |= past_slop;
         }
+        let before = cfg!(target_os = "linux").then(|| self.primary_text_selection()).flatten();
         self.selection_drag(x, y);
         self.edge_scroll_moved(x, y);
+        self.export_primary_text(app, before);
         if self.edit.input_click.captured() {
             self.input_drag(x, y, drag_move);
             return;

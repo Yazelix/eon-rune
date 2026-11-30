@@ -523,8 +523,6 @@ impl RuntimeCore {
         if self.edit.selectable.pending_move.is_seeking() {
             self.drive_pending_caret(app);
         }
-        #[cfg(target_os = "linux")]
-        self.note_primary_selection(app);
         if defer_shift && self.commit.commits == commits_before_scroll && self.virtual_window_changed() {
             self.commit_virtual_scroll(app, &Tx::default());
         }
@@ -555,6 +553,8 @@ impl RuntimeCore {
             let from_change = tx.take_cold(|cold| &mut cold.select_from_change);
             self.apply_select_request(app, request, from_change);
         }
+        self.finish_primary_frame(app);
+        crate::clipboard::flush_memory(self);
         // What the commit or a `Tx::select_text` changed is heard next frame.
         let changes = self.selection_changes(app);
         self.frame.queue.extend(changes);

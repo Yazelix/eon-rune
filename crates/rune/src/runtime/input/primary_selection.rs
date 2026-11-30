@@ -1,104 +1,162 @@
-//! Linux's primary selection, as Chromium keeps it on X11 and Wayland: text selected by the
-//! pointer (drag, double/triple click, Shift+click) or keyboard (Shift+Arrows, Ctrl+A), in
-//! selectable text, caret browsing, or a text field, goes on the primary selection once per
-//! frame; a middle click in a text field places the caret there and pastes the primary
-//! selection. A secure field's text never goes on it, and collapsing or blurring never clears
-//! it. The Wayland `zwp_primary_selection_v1` backend and arboard fallback worker live in
-//! `platform/wayland/primary_selection` and `clipboard/primary.rs`.
-use std::hash::BuildHasher;
+//! Linux's independent selection export and middle-button paste.
 
 use super::*;
+use crate::clipboard::primary::{Export, Requests, SelectionKey};
+use selectable::virtual_selection::CopyRows;
 
-/// What the runtime asks of the primary selection, for the clipboard's flush to take.
 #[derive(Default)]
-pub(crate) struct PrimarySelection {
-    /// A pointer release or keyboard selection changed what's selected: coalesced once per frame.
-    pending: bool,
-    /// A hash of the text last put on it, so a click that leaves the selection as it was
-    /// writes nothing. Cleared by [`RuntimeCore::primary_selection_lost`] when another app
-    /// takes primary selection.
-    written: Option<u64>,
-    /// Text to put on it.
-    pub(crate) write: Option<String>,
-    /// The text field a middle click pastes it into.
-    pub(crate) paste: Option<String>,
+pub(in crate::runtime) enum Boundary {
+    #[default]
+    Pending,
+    Ready,
 }
 
 impl RuntimeCore {
-    /// The primary button came up.
-    pub(in crate::runtime) fn primary_released(&mut self) {
-        self.edit.primary.pending = true;
+    pub(in crate::runtime) fn primary_edit_pending(&self, tx: &Tx) -> bool {
+        self.edit.input_click.primary_check.is_some()
+            || ((tx.blur || tx.cold().is_some_and(|c| c.focus_to.is_some()) || self.kbd.focus_request.is_some()) && self.focused_input().is_some())
     }
 
-    /// A keyboard selection (Shift+Arrows, Ctrl+A) changed what is selected.
-    pub(in crate::runtime) fn primary_selection_changed(&mut self) {
-        self.edit.primary.pending = true;
-    }
-
-    /// Called when the compositor cancels our owned primary-selection source so re-selecting
-    /// identical text publishes it again.
-    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
-    pub(crate) fn primary_selection_lost(&mut self) {
-        self.edit.primary.written = None;
-    }
-
-    /// Once per frame, after pointer releases and keyboard selection updates have landed: puts
-    /// what's selected on the primary selection, if non-empty and changed.
-    pub(in crate::runtime) fn note_primary_selection(&mut self, app: &mut dyn AppDriver) {
-        if !std::mem::take(&mut self.edit.primary.pending) { return; }
-        let focused_secure = self.focused_index().is_some_and(|i| {
-            std::iter::successors(Some(i), |&p| self.tree.nodes[p].parent).any(|k| self.tree.nodes[k].is_secure())
-        });
-        let focused = self.focused_input().map(|i| (i.edit.is_secure(), i.access.clone(), i.pill_copy_text.clone()));
-        let text = match focused {
-            Some((true, _, _)) => None,
-            Some((_, _, _)) if focused_secure => None,
-            Some((_, Some(access), pill_copy_text)) => {
-                let edit = access(app.states());
-                if edit.is_secure() {
-                    None
-                } else {
-                    let text = match &pill_copy_text {
-                        Some(f) => edit.selected_with_pills(|id| f(id)),
-                        None => edit.selected().to_owned(),
-                    };
-                    (!text.is_empty()).then_some(text)
-                }
-            }
-            Some((_, None, pill_copy_text)) => {
-                let input = self.focused_input().unwrap();
-                let text = match &pill_copy_text {
-                    Some(f) => input.edit.selected_with_pills(|id| f(id)),
-                    None => input.edit.selected().to_owned(),
-                };
-                (!text.is_empty()).then_some(text)
-            }
-            None => self.selected_text(app),
+    fn focused_primary_edit<'a>(&'a self, app: &'a mut dyn AppDriver) -> Option<(&'a InputSpec, &'a crate::TextEdit)> {
+        if self.kbd.focus_request.is_some() { return None; }
+        let input = self.focused_input()?;
+        if input.edit.is_secure() || self.focused_index().is_some_and(|i| {
+            std::iter::successors(Some(i), |&p| self.tree.nodes[p].parent).any(|p| self.tree.nodes[p].is_secure())
+        }) {
+            return None;
+        }
+        let edit = match &input.access {
+            Some(access) => access(app.states()),
+            None => &input.edit,
         };
-        let Some(text) = text else { return };
-        let hash = std::hash::BuildHasherDefault::<std::hash::DefaultHasher>::default().hash_one(&text);
-        if self.edit.primary.written == Some(hash) { return; }
-        self.edit.primary.written = Some(hash);
-        self.edit.primary.write = Some(text);
+        (!edit.is_secure() && edit.anchor != edit.focus).then_some((input, edit))
     }
 
-    /// A middle press at (x, y): on a text field that takes text, it focuses the field with its
-    /// caret there and asks for the primary selection to paste. True when it did.
-    pub(in crate::runtime) fn primary_paste_down(&mut self, x: f32, y: f32) -> bool {
-        let Some(i) = self.primary_target(x, y)
-            .filter(|&i| self.allowed(i) && !self.subtree_exiting(i))
-            .and_then(|i| self.textbox_input(i))
-        else { return false };
-        let blocked = std::iter::successors(Some(i), |&p| self.tree.nodes[p].parent).any(|k| {
-            let n = &self.tree.nodes[k];
-            n.is_secure() || n.a11y.disabled || n.a11y.more.as_ref().is_some_and(|m| m.read_only)
+    pub(in crate::runtime) fn primary_selection(&self, app: &mut dyn AppDriver) -> Option<SelectionKey> {
+        if self.focused_input().is_some() {
+            let (_, edit) = self.focused_primary_edit(app)?;
+            return Some(SelectionKey {
+                path: self.kbd.focus.owned(), anchor: edit.anchor, focus: edit.focus,
+                far: None, version: crate::memo::hash_of(&edit.selected()),
+            });
+        }
+        self.primary_text_selection()
+    }
+
+    pub(in crate::runtime) fn primary_text_selection(&self) -> Option<SelectionKey> {
+        let selection = self.edit.selectable.phase.selection()?;
+        if selection.anchor == selection.focus && selection.far.is_none() { return None; }
+        Some(SelectionKey {
+            path: Some(selection.path.clone()), anchor: selection.anchor, focus: selection.focus,
+            far: selection.far.as_ref().map(|far| far.path.clone()),
+            version: crate::memo::hash_of(&(&selection.content, selection.far.as_ref().map(|far| &far.content), selection.between)),
+        })
+    }
+
+    fn primary_selection_text(&self, app: &mut dyn AppDriver) -> Option<String> {
+        if self.focused_input().is_some() {
+            let (input, edit) = self.focused_primary_edit(app)?;
+            return Some(match &input.pill_copy_text {
+                Some(copy) => edit.selected_with_pills(|id| copy(id)),
+                None => edit.selected().to_owned(),
+            });
+        }
+        self.copy_text_with(app, CopyRows::Retained)
+    }
+
+    pub(in crate::runtime) fn export_primary_selection(&self, app: &mut dyn AppDriver, before: Option<SelectionKey>, tx: &mut Tx) {
+        if !cfg!(target_os = "linux") || tx.cold().is_some_and(|c| matches!(c.primary.copy, Some(Export::Explicit(_)))) { return; }
+        if self.primary_edit_pending(tx) { return; }
+        if let Some(copy) = self.changed_primary_selection(app, before) { tx.cold_mut().primary.copy = Some(copy); }
+    }
+
+    fn changed_primary_selection(&self, app: &mut dyn AppDriver, before: Option<SelectionKey>) -> Option<Export> {
+        let after = self.primary_selection(app);
+        if after == before { return None; }
+        after.map(|selection| Export::Automatic { selection, text: self.primary_selection_text(app) })
+    }
+
+    pub(in crate::runtime) fn export_primary_text(&mut self, app: &dyn ViewDriver, before: Option<SelectionKey>) {
+        if !cfg!(target_os = "linux") { return; }
+        let after = self.primary_text_selection();
+        if after != before && let Some(selection) = after {
+            let text = self.copy_text_with(app, CopyRows::Retained);
+            self.edit.input_click.primary.copy = Some(Export::Automatic { selection, text });
+            self.edit.input_click.primary_boundary = Boundary::Pending;
+        }
+    }
+
+    pub(in crate::runtime) fn latch_primary(&mut self, app: &mut dyn AppDriver, tx: &mut Tx) {
+        if tx.cold().is_some_and(|c| c.primary_check.is_some() || c.primary.copy.is_some()) {
+            self.edit.input_click.primary_check = tx.take_cold(|c| &mut c.primary_check);
+        }
+        if let Some(copy) = tx.take_cold(|c| &mut c.primary.copy) {
+            if matches!(copy, Export::Automatic { .. }) { self.edit.input_click.primary_boundary = Boundary::Pending; }
+            self.edit.input_click.primary.copy = Some(copy);
+        }
+        if tx.take_cold(|c| &mut c.primary.paste).is_some() {
+            self.edit.input_click.primary.paste = Some(if tx.blur { None } else { self.paste_target() });
+        }
+        if self.primary_edit_pending(tx) {
+            // A rebuilt view must validate the editor before publishing automatic exports.
+            self.edit.input_click.primary_boundary = Boundary::Pending;
+        } else if matches!(self.edit.input_click.primary_boundary, Boundary::Ready) {
+            self.validate_primary_export(app);
+        }
+    }
+
+    /// Revalidate while the typed app driver is available. The worker only receives the
+    /// payload paired with this frame's final selection.
+    fn validate_primary_export(&mut self, app: &mut dyn AppDriver) {
+        if !matches!(self.edit.input_click.primary.copy, Some(Export::Automatic { .. })) { return; }
+        let Some(Export::Automatic { selection, text }) = self.edit.input_click.primary.copy.take() else { return };
+        self.edit.input_click.primary.copy = self.primary_selection(app).map(|current| {
+            let text = if current == selection { text } else { self.primary_selection_text(app) };
+            Export::Automatic { selection: current, text }
         });
-        if blocked { return false; }
-        let takes = self.tree.nodes[i].input.as_ref().is_some_and(|input| input.access.is_some());
-        if !takes { return false; }
-        self.place_caret(i, x, y);
-        self.edit.primary.paste = Some(self.tree.nodes[i].path.clone());
-        true
+    }
+
+    pub(in crate::runtime) fn finish_primary_frame(&mut self, app: &mut dyn AppDriver) {
+        if let Some(before) = self.edit.input_click.primary_check.take()
+            && let Some(copy) = self.changed_primary_selection(app, before)
+        {
+            self.edit.input_click.primary.copy = Some(copy);
+        }
+        if self.pointer.press_held().is_some() {
+            self.edit.input_click.primary_boundary = Boundary::Pending;
+        } else {
+            self.validate_primary_export(app);
+            self.edit.input_click.primary_boundary = Boundary::Ready;
+        }
+    }
+
+    /// The compositor cancelled the `zwp_primary_selection_v1` source upstream's automatic
+    /// export owned. The fork exports through the clipboard worker and keeps no written hash,
+    /// so there is nothing to forget; the Wayland wiring stays compiled and calls this.
+    #[cfg_attr(not(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))), allow(dead_code))]
+    pub(crate) fn primary_selection_lost(&mut self) {}
+
+    pub(crate) fn take_primary(&mut self) -> Requests {
+        let input = &mut self.edit.input_click;
+        let waiting = input.primary_check.is_some()
+            || (matches!(input.primary.copy, Some(Export::Automatic { .. }))
+                && matches!(input.primary_boundary, Boundary::Pending));
+        let copy = if waiting || self.pointer.press_held().is_some() { None } else { input.primary.copy.take() };
+        Requests { copy, paste: input.primary.paste.take() }
+    }
+
+    pub(in crate::runtime) fn primary_paste_allowed(&self, i: usize) -> bool {
+        self.allowed(i) && !self.subtree_exiting(i) && !self.subtree_unmounted(i)
+            && !self.is_node_read_only(i)
+            && self.tree.nodes[i].input.as_ref().is_some_and(|input| input.access.is_some() && !input.edit.is_secure())
+            && !std::iter::successors(Some(i), |&p| self.tree.nodes[p].parent)
+                .any(|p| self.tree.nodes[p].is_secure() || self.tree.nodes[p].a11y.disabled)
+    }
+
+    pub(in crate::runtime) fn primary_paste_target(&self, x: f32, y: f32) -> Option<(usize, usize)> {
+        let area = self.primary_target(x, y).filter(|&i| self.allowed(i) && !self.subtree_exiting(i))?;
+        let input = self.textbox_input(area).filter(|&i| self.primary_paste_allowed(i))?;
+        Some((area, input))
     }
 }
 
@@ -107,4 +165,7 @@ test_group! { selection =>
 #[cfg(test)]
 #[path = "primary_selection_tests.rs"]
 mod tests;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "primary_tests.rs"]
+mod behavioral_tests;
 }

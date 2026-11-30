@@ -108,7 +108,9 @@ impl RuntimeCore {
         }
         self.playground_pointer_down(app, x);
         if !touch {
+            let before = cfg!(target_os = "linux").then(|| self.primary_text_selection()).flatten();
             self.press_selection(target, x, y);
+            self.export_primary_text(app, before);
             // Inside a draggable row, dragging drags the row; clicks still select words and lines.
             if target.is_some_and(|t| self.tree.nodes[t].handlers.on_drag.is_some() || self.tree.nodes[t].handlers.drag_out.is_some()) {
                 self.select_step(selectable::phase::Event::Release);
@@ -206,8 +208,6 @@ impl RuntimeCore {
         let (x, y) = self.locked_point(x, y);
         self.pointer.note_button_up(crate::PointerButton::Primary);
         if self.pointer.autoscroll_release(crate::PointerButton::Primary) { self.pointer.pos = Some((x, y)); return; }
-        #[cfg(target_os = "linux")]
-        self.primary_released();
         self.host.titlebar.release_primary();
         if self.pointer.press.held().is_some_and(|h| h.button != crate::PointerButton::Primary) {
             self.pointer.pos = Some((x, y));

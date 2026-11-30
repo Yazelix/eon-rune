@@ -1,76 +1,59 @@
-//! Linux's primary selection on the OS: native `zwp_primary_selection_v1` on Wayland when the
-//! compositor advertises it (GNOME/Mutter, Flatpak, KDE, Sway, Hyprland), falling back to a
-//! dedicated arboard worker (`rune-primary`) on X11 or Wayland compositors without
-//! `zwp_primary_selection_device_manager_v1` (data-control). Kept separate from the clipboard
-//! worker so primary reads never wait behind clipboard reads and secret holds never see it.
-//! What goes on it and where middle-click pastes live in `runtime/input/primary_selection.rs`.
-use arboard::{GetExtLinux, LinuxClipboardKind, SetExtLinux};
-
-use super::*;
-use crate::platform::wayland::primary_selection::wire::{ReadDispatch, WriteDispatch};
-
-enum Request {
-    Write(String),
-    /// Paste it into field `target`: the answer comes back as that field's paste.
-    Read { target: String, reply: mpsc::Sender<Reply>, wake: Waker },
+//! Independent primary-selection requests; never alias the regular clipboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelectionKey {
+    pub path: Option<String>,
+    pub anchor: usize,
+    pub focus: usize,
+    pub far: Option<String>,
+    pub version: u64,
 }
 
-static WORKER: OnceLock<mpsc::Sender<Request>> = OnceLock::new();
-
-fn worker() -> &'static mpsc::Sender<Request> {
-    if cfg!(test) {
-        panic!("unit test reached the OS primary selection; install a test clipboard (`rt.use_clipboard` or `Client::use_memory`)");
-    }
-    WORKER.get_or_init(|| {
-        let (sender, requests) = mpsc::channel();
-        std::thread::Builder::new().name("rune-primary".into()).spawn(move || run(requests)).ok();
-        sender
-    })
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Export {
+    Explicit(String),
+    Automatic {
+        selection: SelectionKey,
+        text: Option<String>,
+    },
 }
 
-fn run(requests: mpsc::Receiver<Request>) {
-    let mut board: Option<arboard::Clipboard> = None;
-    for request in requests {
-        if board.is_none() { board = arboard::Clipboard::new().ok(); }
-        let Some(cb) = board.as_mut() else { continue };
-        match request {
-            Request::Write(text) => { cb.set().clipboard(LinuxClipboardKind::Primary).text(text).ok(); }
-            Request::Read { target, reply, wake } => {
-                let text = cb.get().clipboard(LinuxClipboardKind::Primary).text().ok().filter(|t| !t.is_empty());
-                let answer = Purpose::Paste(Some(target), Forms::Text).reply(text.map(|t| ClipboardContent::from(Zeroizing::new(t))));
-                if let Some(answer) = answer && reply.send(answer).is_ok() { wake(); }
+impl From<Export> for super::Request {
+    fn from(export: Export) -> Self {
+        match export {
+            Export::Automatic { text: None, .. } => Self::ClearPrimary,
+            Export::Automatic {
+                text: Some(text), ..
             }
+            | Export::Explicit(text) => Self::WritePrimary(text),
         }
     }
 }
 
-impl Client {
-    /// Hands the Wayland `zwp_primary_selection_v1` backend (or arboard fallback worker) what
-    /// the runtime asked of the primary selection.
-    pub(super) fn flush_primary(&self, rt: &mut crate::runtime::RuntimeCore) {
-        if let Some(text) = rt.edit.primary.write.take() {
-            match crate::platform::wayland::primary_selection::wire::try_write(&text) {
-                WriteDispatch::Handled => {}
-                WriteDispatch::Fallback => { worker().send(Request::Write(text)).ok(); }
-            }
+#[derive(Clone, Default)]
+pub(crate) struct Requests {
+    pub copy: Option<Export>,
+    pub paste: Option<Option<String>>,
+}
+
+impl std::fmt::Debug for Requests {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PrimaryRequests").finish_non_exhaustive()
+    }
+}
+
+impl crate::Tx {
+    /// Export a non-secret text selection on Linux. Other platforms ignore this request.
+    pub fn copy_primary(&mut self, text: impl Into<String>) {
+        if cfg!(target_os = "linux") {
+            self.cold_mut().primary.copy = Some(Export::Explicit(text.into()));
         }
-        if let Some(target) = rt.edit.primary.paste.take() {
-            let reply_tx = self.sender.clone();
-            let wake_reply = self.wake.clone();
-            let deliver = Box::new(move |target: String, text: String, wake_needed: bool| {
-                if text.is_empty() { return; }
-                let answer = Purpose::Paste(Some(target), Forms::Text)
-                    .reply(Some(ClipboardContent::from(Zeroizing::new(text))));
-                if let Some(answer) = answer && reply_tx.send(answer).is_ok() && wake_needed {
-                    wake_reply();
-                }
-            });
-            match crate::platform::wayland::primary_selection::wire::try_read(target, self.wake.clone(), deliver) {
-                ReadDispatch::Handled => {}
-                ReadDispatch::Fallback(target) => {
-                    worker().send(Request::Read { target, reply: self.sender.clone(), wake: self.wake.clone() }).ok();
-                }
-            }
+    }
+
+    /// Read Linux's primary selection asynchronously into the focused paste target.
+    /// A terminal can blur the field and call this from its explicit middle-button handler.
+    pub fn request_primary_paste(&mut self) {
+        if cfg!(target_os = "linux") {
+            self.cold_mut().primary.paste = Some(None);
         }
     }
 }

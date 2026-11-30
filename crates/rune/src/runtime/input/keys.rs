@@ -95,20 +95,12 @@ impl RuntimeCore {
                     }
                     let layout = self.focused_layout();
                     if self.with_focused(app, |e| e.key_in_read_only(ev, layout.as_ref().map(TextLayout::view)), one) {
-                        #[cfg(any(target_os = "linux", test))]
-                        if ev.edit_command() == Some('a') {
-                            self.primary_selection_changed();
-                        }
                         return true;
                     }
                 }
             } else {
                 let layout = self.focused_layout();
                 if self.with_focused(app, |e| e.key_in(ev, layout.as_ref().map(TextLayout::view)), one) {
-                    #[cfg(any(target_os = "linux", test))]
-                    if ev.edit_command() == Some('a') {
-                        self.primary_selection_changed();
-                    }
                     return true;
                 }
             }
@@ -232,6 +224,8 @@ impl RuntimeCore {
         if !Tx::took(f(app.states(), ev, one), one) {
             return false;
         }
+        // A custom handler may have removed the editor. The action supplies the prior selection.
+        if cfg!(target_os = "linux") && !one.live_only { one.cold_mut().primary_check = Some(None); }
         if !one.live_only && let Some(check) = before {
             self.edit.caret_follow_check = Some(check);
         }
@@ -402,18 +396,11 @@ impl RuntimeCore {
             change(app.states(), tx);
             access(app.states()).mark_edited();
         }
-        let (after_sel, _has_sel) = {
-            let e = access(app.states());
-            (e.carets(), e.has_any_selection())
-        };
-        if before_sel != after_sel {
-            if let Some(selection_change) = selection_change {
-                selection_change(app.states(), tx);
-            }
-            #[cfg(any(target_os = "linux", test))]
-            if !secure && _has_sel {
-                self.primary_selection_changed();
-            }
+        let after_sel = access(app.states()).carets();
+        if before_sel != after_sel
+            && let Some(selection_change) = selection_change
+        {
+            selection_change(app.states(), tx);
         }
         if let Some(c) = out.copy {
             tx.copy(c);

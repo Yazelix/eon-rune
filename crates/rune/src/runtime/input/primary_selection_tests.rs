@@ -21,6 +21,58 @@ fn linux_middle_click<S: 'static>(rt: &mut Runtime<S>, x: f32, y: f32) {
     rt.frame(1.0 / 60.0);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn pending_primary_export_waits_for_removed_field_to_rebuild() {
+    fn view(field: &Option<TextEdit>, _: &mut Cx<Option<TextEdit>>) -> El {
+        let Some(field) = field else { return el() };
+        text_input(field, style()).single_line().key("title").size(150.0, 30.0)
+            .on_edit(|field: &mut Option<TextEdit>| field.as_mut().expect("removed title's on_edit called"))
+    }
+
+    let mut field = TextEdit::new("draft");
+    field.focused = true;
+    let mut rt = Runtime::new(Some(field), view, (200.0, 100.0), Env::default());
+    rt.frame(0.0);
+    rt.key(crate::KeyEvent {
+        key: crate::Key::Command('a'),
+        mods: crate::Mods { ctrl: true, cmd: true, ..Default::default() },
+    });
+    rt.frame(0.0);
+    assert!(matches!(rt.core().edit.input_click.primary.copy, Some(super::Export::Automatic { .. })));
+
+    rt.update(|field, tx| { *field = None; tx.blur(); });
+    assert!(rt.core_mut().take_primary().copy.is_none());
+    rt.frame(0.0);
+    assert!(rt.core_mut().take_primary().copy.is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn input_key_handler_exports_the_selection_from_the_rebuilt_field() {
+    fn view(field: &TextEdit, _: &mut Cx<TextEdit>) -> El {
+        text_input(field, style()).single_line().key("title").size(150.0, 30.0)
+            .on_edit(|field: &mut TextEdit| field)
+            .on_input_key(|field: &mut TextEdit, _, _| {
+                field.set_selection(0, 5);
+                true
+            })
+    }
+
+    let mut field = TextEdit::new("draft title");
+    field.focused = true;
+    let mut rt = Runtime::new(field, view, (200.0, 100.0), Env::default());
+    rt.frame(0.0);
+    let key = || crate::KeyEvent { key: crate::Key::Function(7), mods: Default::default() };
+    rt.key(key());
+    rt.frame(0.0);
+    assert!(matches!(rt.core_mut().take_primary().copy,
+        Some(super::Export::Automatic { text: Some(text), .. }) if text == "draft"));
+    rt.key(key());
+    rt.frame(0.0);
+    assert!(rt.core_mut().take_primary().copy.is_none());
+}
+
 #[test]
 fn middle_click_on_textbox_wrapper_padding_focuses_queues_paste_and_stops_ancestors() {
     struct State {
@@ -65,7 +117,7 @@ fn middle_click_on_textbox_wrapper_padding_focuses_queues_paste_and_stops_ancest
     assert!(rt.state.a.focused, "middle-clicking wrapper left padding must focus inner input");
     assert_eq!(rt.state.a.range(), (0, 0), "left padding places caret at start");
     assert_eq!(rt.state.middle_presses, 0, "ancestor on_middle_press must not fire");
-    let queued = rt.core_mut().edit.primary.paste.take();
+    let queued = rt.core_mut().take_primary().paste.flatten();
     assert_eq!(queued.as_deref(), Some(input_a_path.as_str()), "primary paste must target the resolved inner input");
 
     // Delivering the queued primary selection pastes at the caret placed by the middle click.
@@ -80,7 +132,7 @@ fn middle_click_on_textbox_wrapper_padding_focuses_queues_paste_and_stops_ancest
     assert!(rt.state.b.focused, "middle-clicking wrapper right padding must focus inner input");
     assert_eq!(rt.state.b.range(), (5, 5), "right padding places caret at end");
     assert_eq!(rt.state.button_presses, 0, "ancestor pointer_buttons([Middle]) handler must not fire");
-    assert_eq!(rt.core_mut().edit.primary.paste.take().as_deref(), Some(input_b_path.as_str()));
+    assert_eq!(rt.core_mut().take_primary().paste.flatten().as_deref(), Some(input_b_path.as_str()));
 }
 
 #[test]
@@ -116,7 +168,7 @@ fn middle_click_on_textbox_wrapper_padding_does_not_start_autoscroll() {
     assert!(rt.core().autoscroll_cursor().is_none(), "middle-clicking wrapper padding must not start autoscroll");
     assert_eq!(rt.scroll.scrolls[&scroller_id].offset, 0.0, "scroll viewport must stay at 0");
     assert!(rt.state.edit.focused);
-    assert_eq!(rt.core_mut().edit.primary.paste.take().as_deref(), Some(input_path.as_str()));
+    assert_eq!(rt.core_mut().take_primary().paste.flatten().as_deref(), Some(input_path.as_str()));
 }
 
 #[test]
@@ -166,16 +218,15 @@ fn secure_textbox_wrapper_never_takes_or_gives_primary_selection() {
         let ir = rect_of(&rt, inp_key);
         for (x, y) in [(br[0] + 4.0, br[1] + 4.0), (ir[0] + 10.0, ir[1] + ir[3] * 0.5)] {
             linux_middle_click(&mut rt, x, y);
-            assert!(rt.core().edit.primary.paste.is_none(), "{box_key} must never queue primary paste");
+            assert!(rt.core().edit.input_click.primary.paste.is_none(), "{box_key} must never queue primary paste");
         }
     }
     assert!(!rt.state.masked.focused && !rt.state.revealed.focused && !rt.state.wrapped_secure.focused);
 
     // Selecting text inside any secure field never publishes it to the primary selection.
-    let note_release = |rt: &mut Runtime<State>| {
-        rt.core_mut().primary_released();
+    let primary_payload = |rt: &mut Runtime<State>| {
         let (core, mut app) = rt.split_mut();
-        core.note_primary_selection(&mut app);
+        core.primary_selection_text(&mut app)
     };
     for (box_key, select_fn) in [
         ("masked-box", (|s: &mut State| s.masked.set_selection(0, s.masked.text.len())) as fn(&mut State)),
@@ -188,8 +239,7 @@ fn secure_textbox_wrapper_never_takes_or_gives_primary_selection() {
         rt.frame(1.0 / 60.0);
         rt.update(|s, _| select_fn(s));
         rt.frame(1.0 / 60.0);
-        note_release(&mut rt);
-        assert!(rt.core().edit.primary.write.is_none(), "{box_key} must never write to primary selection");
+        assert!(primary_payload(&mut rt).is_none(), "{box_key} must never write to primary selection");
     }
 
     // By contrast, selecting in the plain field writes to primary selection, and middle-clicking its padding queues paste.
@@ -199,10 +249,9 @@ fn secure_textbox_wrapper_never_takes_or_gives_primary_selection() {
     rt.frame(1.0 / 60.0);
     rt.update(|s, _| s.plain.set_selection(0, s.plain.text.len()));
     rt.frame(1.0 / 60.0);
-    note_release(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("public"));
+    assert_eq!(primary_payload(&mut rt).as_deref(), Some("public"));
     linux_middle_click(&mut rt, pr[0] + 4.0, pr[1] + 4.0);
-    assert_eq!(rt.core_mut().edit.primary.paste.take(), Some(path_of(&rt, "plain")));
+    assert_eq!(rt.core_mut().take_primary().paste.flatten(), Some(path_of(&rt, "plain")));
 }
 
 #[test]
@@ -279,7 +328,7 @@ fn readonly_and_disabled_textbox_wrappers_never_paste_or_focus() {
     ] {
         let r = rect_of(&rt, key);
         linux_middle_click(&mut rt, r[0] + 4.0, r[1] + 4.0);
-        assert!(rt.core().edit.primary.paste.is_none(), "{key} must not queue primary paste");
+        assert!(rt.core().edit.input_click.primary.paste.is_none(), "{key} must not queue primary paste");
     }
     assert!(
         !rt.state.ro_plain.focused
@@ -331,25 +380,33 @@ fn middle_click_on_nested_button_or_ambiguous_textbox_does_not_paste() {
     linux_middle_click(&mut rt, btn[0] + btn[2] * 0.5, btn[1] + btn[3] * 0.5);
     assert_eq!(rt.state.btn_middle, 1, "button inside textbox keeps its own middle press");
     assert!(!rt.state.single.focused);
-    assert!(rt.core().edit.primary.paste.is_none());
+    assert!(rt.core().edit.input_click.primary.paste.is_none());
 
     // Middle-clicking padding of a wrapper with two reachable editors pastes into neither.
     let amb = rect_of(&rt, "ambiguous");
     linux_middle_click(&mut rt, amb[0] + 4.0, amb[1] + 4.0);
     assert!(!rt.state.first.focused && !rt.state.second.focused);
-    assert!(rt.core().edit.primary.paste.is_none());
+    assert!(rt.core().edit.input_click.primary.paste.is_none());
 }
 
+// Upstream #2643/#2136/#2146 keyboard and caret-browsing PRIMARY tests, ported to the fork's
+// before/after export: one automatic export per changed final selection, nothing for an
+// unchanged or collapsed one, and `primary_selection_lost` forgets nothing (no written hash).
 
 fn key_ev(key: crate::Key, mods: crate::edit::Mods) -> crate::KeyEvent {
     crate::KeyEvent { key, mods }
 }
 
-fn run_note_primary<S: 'static>(rt: &mut Runtime<S>) {
-    let (core, mut app) = rt.split_mut();
-    core.note_primary_selection(&mut app);
+/// The text this frame exported automatically, consuming it as the clipboard flush would.
+fn exported<S: 'static>(rt: &mut Runtime<S>) -> Option<String> {
+    match rt.core_mut().take_primary().copy {
+        Some(super::Export::Automatic { text, .. }) => Some(text.expect("an automatic export of a selection carries its text")),
+        Some(super::Export::Explicit(text)) => panic!("no handler asked for an explicit PRIMARY copy: {text:?}"),
+        None => None,
+    }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn keyboard_shift_arrows_and_ctrl_a_in_inputs_and_readonly_publish_and_coalesce() {
     struct State {
@@ -375,65 +432,57 @@ fn keyboard_shift_arrows_and_ctrl_a_in_inputs_and_readonly_publish_and_coalesce(
     rt.pointer_down(ed_r[0] + 1.0, ed_r[1] + ed_r[3] * 0.5);
     rt.pointer_up(ed_r[0] + 1.0, ed_r[1] + ed_r[3] * 0.5);
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none());
+    assert_eq!(exported(&mut rt), None);
 
-    // Multiple Shift+Right presses in one frame coalesce into a single primary write ("hel").
+    // Multiple Shift+Right presses in one frame coalesce into a single export ("hel").
     let shift = crate::edit::Mods { shift: true, ..Default::default() };
     rt.key(key_ev(crate::Key::Right, shift));
     rt.key(key_ev(crate::Key::Right, shift));
     rt.key(key_ev(crate::Key::Right, shift));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("hel"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("hel"));
 
-    // Collapsing selection with plain Right must NOT overwrite or clear primary selection.
+    // Collapsing the selection with plain Right neither overwrites nor clears it.
     rt.key(key_ev(crate::Key::Right, crate::edit::Mods::default()));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none());
+    assert_eq!(exported(&mut rt), None);
 
-    // Ctrl+A selects all and publishes to primary selection.
+    // Ctrl+A selects all and exports it.
     let cmd = crate::edit::Mods { cmd: true, ..Default::default() };
     rt.key(key_ev(crate::Key::Command('a'), cmd));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("hello world"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("hello world"));
 
-    // Pressing Ctrl+A again while still owning the same text deduplicates (no write).
+    // Ctrl+A again leaves the selection as it was: nothing to export.
     rt.key(key_ev(crate::Key::Command('a'), cmd));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none());
+    assert_eq!(exported(&mut rt), None);
 
-    // External app takes primary selection -> primary_selection_lost() clears written hash so
-    // re-selecting identical text via Ctrl+A publishes it again.
+    // Upstream republished after `primary_selection_lost`; the fork exports only a changed
+    // selection, so losing ownership leaves an unchanged one alone.
     rt.core_mut().primary_selection_lost();
     rt.key(key_ev(crate::Key::Command('a'), cmd));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("hello world"));
+    assert_eq!(exported(&mut rt), None);
 
-    // Read-only input: click to focus, Shift+Right and Ctrl+A also publish to primary selection.
+    // Read-only input: the focus click exports nothing, Shift+Right and Ctrl+A export.
     let ro_r = rect_of(&rt, "ro");
     rt.pointer_down(ro_r[0] + 1.0, ro_r[1] + ro_r[3] * 0.5);
     rt.pointer_up(ro_r[0] + 1.0, ro_r[1] + ro_r[3] * 0.5);
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none(), "blur/focus click must not overwrite primary selection");
+    assert_eq!(exported(&mut rt), None, "blur/focus click must not overwrite primary selection");
 
     rt.key(key_ev(crate::Key::Right, shift));
     rt.key(key_ev(crate::Key::Right, shift));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("re"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("re"));
 
     rt.key(key_ev(crate::Key::Command('a'), cmd));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("readonly text"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("readonly text"));
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn keyboard_selection_in_secure_field_never_writes_primary_selection() {
     struct State {
@@ -456,15 +505,14 @@ fn keyboard_selection_in_secure_field_never_writes_primary_selection() {
     rt.key(key_ev(crate::Key::Right, shift));
     rt.key(key_ev(crate::Key::Right, shift));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none());
+    assert_eq!(exported(&mut rt), None);
 
     rt.key(key_ev(crate::Key::Command('a'), cmd));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none());
+    assert_eq!(exported(&mut rt), None);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn keyboard_selection_in_caret_browsing_and_selectable_text_publishes_to_primary() {
     struct State;
@@ -477,44 +525,38 @@ fn keyboard_selection_in_caret_browsing_and_selectable_text_publishes_to_primary
     let mut rt = Runtime::new(State, view, (320.0, 140.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
-    // Click caret-browsing host at start, then Shift+Right twice -> publishes "ca".
+    // Click caret-browsing host at start, then Shift+Right twice -> exports "ca".
     let cb_r = rect_of(&rt, "cb");
     rt.pointer_down(cb_r[0] + 1.0, cb_r[1] + cb_r[3] * 0.5);
     rt.pointer_up(cb_r[0] + 1.0, cb_r[1] + cb_r[3] * 0.5);
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none());
+    assert_eq!(exported(&mut rt), None);
 
     let shift = crate::edit::Mods { shift: true, ..Default::default() };
     let cmd = crate::edit::Mods { cmd: true, ..Default::default() };
     rt.key(key_ev(crate::Key::Right, shift));
     rt.key(key_ev(crate::Key::Right, shift));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("ca"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("ca"));
 
-    // Ctrl+A in caret-browsing host publishes full text.
+    // Ctrl+A in caret-browsing host exports the full text.
     rt.key(key_ev(crate::Key::Command('a'), cmd));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("caret doc"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("caret doc"));
 
-    // Click plain selectable text to pick it, Ctrl+A selects all and publishes to primary.
+    // Click plain selectable text to pick it, Ctrl+A selects all and exports it.
     let pl_r = rect_of(&rt, "plain");
     rt.pointer_down(pl_r[0] + 1.0, pl_r[1] + pl_r[3] * 0.5);
     rt.pointer_up(pl_r[0] + 1.0, pl_r[1] + pl_r[3] * 0.5);
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert!(rt.core().edit.primary.write.is_none());
+    assert_eq!(exported(&mut rt), None);
 
     rt.key(key_ev(crate::Key::Command('a'), cmd));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("plain selectable"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("plain selectable"));
 
-    // Plain Shift+Left shrinks the active selectable text selection and updates primary selection.
+    // Shift+Left shrinks the selectable text selection and exports the new text.
     rt.key(key_ev(crate::Key::Left, shift));
     rt.frame(1.0 / 60.0);
-    run_note_primary(&mut rt);
-    assert_eq!(rt.core_mut().edit.primary.write.take().as_deref(), Some("plain selectabl"));
+    assert_eq!(exported(&mut rt).as_deref(), Some("plain selectabl"));
 }

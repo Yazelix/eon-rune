@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::{Arc, mpsc};
 
-use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+use raw_window_handle::RawDisplayHandle;
 use wayland_backend::client::Backend;
 use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
@@ -49,12 +49,14 @@ thread_local! {
 }
 
 /// Result of attempting a primary-selection write through `zwp_primary_selection_v1`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// Unused: the fork exports and reads PRIMARY through the clipboard worker (`clipboard/primary.rs`).
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WriteDispatch { Handled, Fallback }
 
 /// Result of attempting a primary-selection read through `zwp_primary_selection_v1`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// Unused: the fork exports and reads PRIMARY through the clipboard worker (`clipboard/primary.rs`).
+#[allow(dead_code)]
 pub(crate) enum ReadDispatch { Handled, Fallback(String) }
 
 /// UI-thread delivery callback: `(target_field_path, text, wake_needed)`.
@@ -476,6 +478,8 @@ fn drain_queue(queue: &mut EventQueue<QueueState>, state: &mut QueueState) -> bo
 }
 
 struct Controller {
+    // Unused: the fork exports and reads PRIMARY through the clipboard worker (`clipboard/primary.rs`).
+    #[allow(dead_code)]
     display_ptr: usize,
     conn: Connection,
     globals: Option<GlobalList>,
@@ -588,18 +592,10 @@ impl Drop for Controller {
     }
 }
 
-/// Lazily binds `zwp_primary_selection_device_manager_v1` for `window`'s `wl_display` after frame 1.
-pub(crate) fn ensure_for_window(window: &winit::window::Window) {
-    if let Ok(handle) = window.display_handle() { ensure_for_display(handle.as_raw()); }
-}
-
-/// Lazily binds `zwp_primary_selection_device_manager_v1` for `event_loop`'s `wl_display`
-/// (for overlay-only apps after their first frame).
-pub(crate) fn ensure_for_event_loop(event_loop: &winit::event_loop::ActiveEventLoop) {
-    if let Ok(handle) = event_loop.display_handle() { ensure_for_display(handle.as_raw()); }
-}
-
 /// Lazily binds `zwp_primary_selection_device_manager_v1` for a raw Wayland display handle.
+// Unused: the fork exports and reads PRIMARY through the clipboard worker (`clipboard/primary.rs`),
+// so windows and overlays never attach this controller.
+#[allow(dead_code)]
 pub(crate) fn ensure_for_display(display: RawDisplayHandle) {
     let RawDisplayHandle::Wayland(display) = display else { return };
     let display_ptr = display.display.as_ptr() as usize;
@@ -611,7 +607,8 @@ pub(crate) fn ensure_for_display(display: RawDisplayHandle) {
 }
 
 /// Publishes `text` via `zwp_primary_selection_v1`, or returns `Fallback` off Wayland / when absent.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// Unused: the fork exports and reads PRIMARY through the clipboard worker (`clipboard/primary.rs`).
+#[allow(dead_code)]
 pub(crate) fn try_write(text: &str) -> WriteDispatch {
     CONTROLLERS.try_with(|map| {
         let mut map = map.borrow_mut();
@@ -638,7 +635,8 @@ pub(crate) fn try_write(text: &str) -> WriteDispatch {
 }
 
 /// Reads the Wayland primary selection via `zwp_primary_selection_v1`, or returns `Fallback`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+// Unused: the fork exports and reads PRIMARY through the clipboard worker (`clipboard/primary.rs`).
+#[allow(dead_code)]
 pub(crate) fn try_read(target: String, wake: Waker, deliver: DeliverFn) -> ReadDispatch {
     let mut args = Some((target, wake, deliver));
     let outcome = CONTROLLERS.try_with(|map| {

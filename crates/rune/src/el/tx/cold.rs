@@ -53,6 +53,10 @@ pub(crate) struct TxCold {
     pub(crate) copy_image_callback: Option<CopyImageCallback>,
     pub(crate) superseded_copy_images: Vec<CopyImageCallback>,
     pub(crate) paste: bool,
+    /// `Tx::copy_primary`, `Tx::request_primary_paste` and automatic PRIMARY exports.
+    pub(crate) primary: crate::clipboard::primary::Requests,
+    /// Compare with the pre-handler selection once the committed view can identify its editor.
+    pub(crate) primary_check: Option<Option<crate::clipboard::primary::SelectionKey>>,
     pub(crate) clipboard_reads: Vec<ClipboardRead>,
     pub(crate) pick_reads: Vec<PickRead>,
     pub(crate) clear_secret: bool,
@@ -179,6 +183,9 @@ impl TxCold {
         self.tail_rooms.extend(one.tail_rooms);
         self.pick_reads.extend(one.pick_reads);
         self.paste |= one.paste;
+        if one.primary.copy.is_some() { self.primary.copy = one.primary.copy; }
+        if one.primary_check.is_some() { self.primary_check = one.primary_check; }
+        if one.primary.paste.is_some() { self.primary.paste = one.primary.paste; }
         self.clipboard_reads.extend(one.clipboard_reads);
         if let Some(one) = one.trace {
             let trace = self.trace.get_or_insert_with(Default::default);
