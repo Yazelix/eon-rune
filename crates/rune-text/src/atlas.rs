@@ -300,30 +300,26 @@ impl Atlas {
         self.outlines.invalidate();
     }
 
-    /// Marks the rows the shelves have placed glyphs in for upload, to a texture that's new or
-    /// lost its writes. Rows below them hold nothing a glyph samples and a new texture starts
-    /// zeroed, so the never-touched rest of each 4 MiB page is neither read (a page fault per
-    /// 4 KiB) nor copied.
+    /// Marks the rows the shelves have placed glyphs in, and any explicit rows still pending, for
+    /// upload at full width, to a texture that's new or lost its writes (a Windfoil promotion, a
+    /// format change, dropped staging). Rows below them hold nothing a glyph samples and a new
+    /// texture starts zeroed, so the never-touched rest of each 4 MiB page is neither read (a
+    /// page fault per 4 KiB) nor copied. Same as [`Self::widen_dirty_rows`].
     #[doc(hidden)]
     pub fn resend_rows(&mut self) {
-        self.dirty = self.shelf.used_rows();
-        self.dirty_rect = None;
-        for page in &mut self.pages {
-            page.dirty = page.shelf.used_rows();
-            page.dirty_rect = None;
-        }
+        self.widen_dirty_rows();
     }
 
-    /// Marks `page`'s used rows for upload at full width, to a texture that's new or lost its
-    /// writes. Only that page's content is superseded, so the other pages keep what they
-    /// uploaded.
+    /// Marks `page`'s used rows, and its explicit rows still pending, for upload at full width,
+    /// to a texture that's new or lost its writes. Only that page's content is superseded, so
+    /// the other pages keep what they uploaded.
     #[doc(hidden)]
     pub fn resend_page(&mut self, page: usize) {
         if page == 0 {
-            self.dirty = self.shelf.used_rows();
+            self.dirty = union_rows(self.dirty, self.shelf.used_rows());
             self.dirty_rect = None;
         } else if let Some(p) = self.pages.get_mut(page - 1) {
-            p.dirty = p.shelf.used_rows();
+            p.dirty = union_rows(p.dirty, p.shelf.used_rows());
             p.dirty_rect = None;
         }
     }
@@ -331,7 +327,6 @@ impl Atlas {
     /// Marks every placed row dirty at full width, and keeps the rows a caller already marked:
     /// a renderer's first upload of a texture that holds nothing (an atlas a CPU painter filled
     /// keeps its masks' texels outside the rectangles this atlas tracked for its own writes).
-    /// Unlike [`Self::resend_rows`], rows a caller set stay marked.
     #[doc(hidden)]
     pub fn widen_dirty_rows(&mut self) {
         self.dirty = union_rows(self.dirty, self.shelf.used_rows());
@@ -380,11 +375,12 @@ impl Atlas {
         }
     }
 
-    /// Rows of `page` its shelves have placed masks in, with the gutter below: what a texture of
-    /// that page must hold.
+    /// Rows of `page` its shelves have placed masks in, with the gutter below, and its explicit
+    /// rows still pending: what a texture of that page must hold.
     #[doc(hidden)]
     pub fn page_rows(&self, page: usize) -> u32 {
-        self.shelf(page).used_rows().map_or(0, |(_, y1)| y1)
+        let dirty = if page == 0 { self.dirty } else { self.pages.get(page - 1).and_then(|p| p.dirty) };
+        union_rows(self.shelf(page).used_rows(), dirty).map_or(0, |(_, y1)| y1)
     }
 
     /// Number of allocated 2048×2048 shelf pages (at least 1).

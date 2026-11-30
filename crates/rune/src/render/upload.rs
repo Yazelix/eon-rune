@@ -400,20 +400,16 @@ impl Renderer {
             self.rebind_all(device);
             atlas.invalidate();
         }
-        // The first page's texture grows with what its shelves hold (or explicit dirty rows); a
-        // new one starts empty, so every placed row goes up again and every GPU-filled mask is
-        // filled again (rows_uploaded). Only this page's texture changed: pages 1..N keep theirs
-        // and everything they uploaded.
-        let dirty_rows = atlas.dirty;
-        let rows = atlas.page_rows(0).max(dirty_rows.map_or(0, |(_, y1)| y1));
+        // The first page's texture grows with what its shelves hold and its pending explicit
+        // rows; a new one starts empty, so every placed row goes up again with those rows and
+        // every GPU-filled mask is filled again (rows_uploaded). Only this page's texture
+        // changed: pages 1..N keep theirs and everything they uploaded.
+        let rows = atlas.page_rows(0);
         if rows > self.atlas.height() {
             let height = rows.next_power_of_two().clamp(ATLAS_START_ROWS, ATLAS_SIZE);
             self.atlas = Self::atlas_texture(device, self.uber.outlines().is_some(), height);
             self.rebind_all(device);
             atlas.resend_page(0);
-            if let Some((a, b)) = dirty_rows {
-                atlas.dirty = Some(atlas.dirty.map_or((a, b), |(c, d)| (a.min(c), b.max(d))));
-            }
         }
         atlas.outlines.set_support(self.uber.support());
         self.lcd_frame = self.lcd_ready(device, atlas.lcd_wanted) && atlas.lcd;
