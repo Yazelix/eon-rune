@@ -803,6 +803,7 @@ impl FrameHost for WindowFrame<'_> {
                 #[cfg(target_os = "windows")]
                 l.native.slot.reset();
                 l.stop_pacing();
+                l.surface_retries.note_lost();
                 self.host.meter.set_pacing(l.pacing_state(false));
                 apply_lost_present_core(
                     &l.surface_retries,

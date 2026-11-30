@@ -1,0 +1,1 @@
+- Native Wayland windows recover when the GPU is lost during a frame, even if winit is still waiting for a frame callback. A successful replacement draws in the same window.

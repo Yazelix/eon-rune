@@ -623,13 +623,15 @@ pub(super) fn should_commit_rebind(
 }
 
 /// Finalizes post-present status after submission, presentation, and any synchronous GPU wait.
-/// Returns `true` when the device stayed alive; returns `false` when the device was lost.
+/// Returns `true` when the device stayed alive, settling a replacement's owed frame
+/// (`SurfaceRetries::note_presented`); returns `false` when the device was lost.
 /// Following Chromium's `GpuProcessHost::IncrementCrashCount`, a single healthy frame never resets
 /// `surface_retries` — earlier losses decay only through `FORGIVE_LOSS` (1 per 5 minutes).
 pub(super) fn finalize_present_retries(
     lost: bool,
-    _surface_retries: &mut crate::window::surface::SurfaceRetries,
+    surface_retries: &mut crate::window::surface::SurfaceRetries,
 ) -> bool {
+    if !lost { surface_retries.note_presented(); }
     !lost
 }
 

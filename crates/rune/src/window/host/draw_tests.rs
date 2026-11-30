@@ -479,7 +479,9 @@ fn lost_device_during_present_keeps_retry_count_backs_off_and_gives_up_after_sur
         SurfaceStep::Replace { mode: GpuMode::Hardware, switched_to_software: false },
     );
     assert_eq!(recovering.failures(t0), 1);
+    assert!(recovering.recovery_paint_due(false, false), "a replacement owes a frame");
     assert!(finalize_present_retries(false, &mut recovering));
+    assert!(!recovering.recovery_paint_due(false, false), "a healthy present settles it");
     assert_eq!(recovering.failures(t0 + Duration::from_secs(10)), 1, "a single healthy frame must not reset losses");
     assert_eq!(recovering.failures(t0 + FORGIVE_LOSS), 0, "one loss is forgiven after 5 minutes");
 }
