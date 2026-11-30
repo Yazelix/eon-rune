@@ -369,7 +369,7 @@ impl HostedWindow {
         let queued = self.handle.as_ref().map(WindowHandle::take_headless).unwrap_or_default();
         for event in queued {
             match event {
-                WakeEvent::Window(_, req) => self.request(req, &mut changes),
+                WakeEvent::Window(_, req, _) => self.request(req, &mut changes),
                 WakeEvent::Place(_, place) => {
                     if is_capture {
                         changes.place = Some(*place);
@@ -389,7 +389,7 @@ impl HostedWindow {
                     rt.set_viewport((w, h), scale);
                 }
                 WakeEvent::Zoom(_) => {}
-                WakeEvent::Focus(_) if self.life.shown() => {
+                WakeEvent::Focus(..) if self.life.shown() => {
                     changes.front = true;
                     changes.keys = true;
                 }

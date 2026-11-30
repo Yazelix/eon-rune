@@ -9,6 +9,10 @@
 //!   serial (`platform::wayland::serial`), requesting `wl_surface`, and `app_id`, then call
 //!   `xdg_activation_v1.activate` once `done` arrives (waking winit through `wayland_wake` only
 //!   while the request is in flight, with a bounded timeout fallback to `request_user_attention`).
+//!
+//! Apps with `App::attention_wait` use the blocking [`attend`] binding instead.
+
+pub(crate) mod attend;
 
 use std::collections::HashMap;
 

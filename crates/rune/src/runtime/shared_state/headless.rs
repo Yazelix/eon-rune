@@ -483,13 +483,13 @@ impl<S: 'static> Runtime<S> {
             let mut removed = false;
             for event in events {
                 match event {
-                    WakeEvent::Window(_, WindowRequest::Open(_) | WindowRequest::Show) => {
+                    WakeEvent::Window(_, WindowRequest::Open(_) | WindowRequest::Show, _) => {
                         changed |= self.show_secondary_by_index(i);
                     }
-                    WakeEvent::Window(_, WindowRequest::Hide) => {
+                    WakeEvent::Window(_, WindowRequest::Hide, _) => {
                         changed |= self.hide_secondary_by_index(i);
                     }
-                    WakeEvent::Window(_, WindowRequest::Close) => {
+                    WakeEvent::Window(_, WindowRequest::Close, _) => {
                         let (did_close, did_remove) = self.close_secondary_by_index(i);
                         changed |= did_close;
                         if did_remove {
@@ -514,7 +514,7 @@ impl<S: 'static> Runtime<S> {
                             host.windows[i].core.set_viewport(size, scale);
                         }
                     }
-                    WakeEvent::Focus(_) => {
+                    WakeEvent::Focus(..) => {
                         if let Some(key) = self.headless_host().and_then(|h| (!h.windows[i].hidden).then(|| h.windows[i].key.clone())) {
                             changed |= self.focus_headless_window(&key);
                         }

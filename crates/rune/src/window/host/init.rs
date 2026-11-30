@@ -82,6 +82,7 @@ pub(super) struct HostInit {
     pub(super) macos_window: crate::MacWindowOptions,
     pub(super) windows_window: crate::WindowsWindowOptions,
     pub(super) exclude_from_capture: Option<bool>,
+    pub(super) attention_wait: Option<std::time::Duration>,
     pub(super) keep_awake: bool,
     pub(super) color_scheme: crate::ColorScheme,
     pub(super) window_backdrop: crate::WindowBackdrop,
@@ -176,6 +177,7 @@ impl Host {
         let macos_window = std::mem::take(&mut app.macos_window);
         let windows_window = std::mem::take(&mut app.windows_window);
         let exclude_from_capture = app.exclude_from_capture;
+        let attention_wait = app.attention_wait;
         let keep_awake = app.keep_awake;
         let color_scheme = app.color_scheme;
         let window_backdrop = app.window_backdrop;
@@ -294,6 +296,7 @@ impl Host {
             macos_window,
             windows_window,
             exclude_from_capture,
+            attention_wait,
             keep_awake,
             color_scheme,
             window_backdrop,
@@ -361,6 +364,7 @@ impl Host {
             macos_window,
             windows_window,
             exclude_from_capture,
+            attention_wait,
             keep_awake,
             color_scheme,
             window_backdrop,
@@ -524,6 +528,8 @@ impl Host {
             macos_window,
             windows_window,
             exclude_from_capture,
+            attention_wait,
+            request_at: None,
             color_scheme,
             window_backdrop,
             resize_anchor,

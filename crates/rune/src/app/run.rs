@@ -32,6 +32,18 @@ impl<S: 'static> App<S> {
         self
     }
 
+    /// On Wayland, wait for the compositor to process attention requests on a shown window.
+    /// `WindowHandle` requests share a FIFO. A close sent after focus on the same handle waits
+    /// for attention or the deadline. The deadline starts when the handle sends the request,
+    /// or when the host drains a coalesced `AppHandle` request. The limit is capped at one day.
+    /// After a timeout the window stops waiting until the compositor answers or the window is
+    /// recreated. A new window's first configure remains owned by winit. Without it, Wayland
+    /// focus requests a token without waiting (`platform::activation`).
+    pub fn attention_wait(mut self, limit: std::time::Duration) -> Self {
+        self.attention_wait = Some(limit);
+        self
+    }
+
     /// Closing the window also releases the GPU device and renderer (and destroys the window
     /// everywhere), so an app idling without a window holds no UI GPU memory. Reopening
     /// recreates them, which costs a device creation.

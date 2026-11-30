@@ -1,9 +1,10 @@
 //! Native witnesses of upstream `App::on_window_geometry` together with `App::on_window_event`:
-//! creation and idle order, invalidation before input, idle close cleanup and recreation.
+//! creation and idle order, invalidation before input, idle close cleanup and recreation, and
+//! the bound handle's focus-then-close order under `App::attention_wait`.
 //! Each runs only inside the private Wayland (or X11) driver, never on the user's display.
 
 use super::{ActiveEventLoop, Host, WindowEvent, tests::test_host};
-use crate::{AppSpec, Tx, WindowGeometry, WindowSpec, time::Instant, tooling::Args,
+use crate::{AppSpec, Tx, WindowGeometry, WindowHandle, WindowSpec, app::WindowRequest, time::Instant, tooling::Args,
     window::{AnyHost, WakeEvent, startup::Windows, surface::Redraw}};
 use std::{sync::{Arc, Mutex}, time::Duration};
 use winit::{application::ApplicationHandler, dpi::PhysicalPosition, event::StartCause, event_loop::ControlFlow, window::WindowId};
@@ -239,6 +240,70 @@ fn native_geometry_hidden_creation_keeps_applied_viewport() {
         .on_window_geometry(observe);
     let host = test_host(WindowSpec::from_app("hidden", app), &event_loop, false);
     event_loop.run_app(&mut Probe { host }).unwrap();
+}
+
+/// `App::attention_wait`: a focus and a close sent together on one bound handle run in order,
+/// the close only after the compositor has processed the focus.
+#[test]
+#[ignore = "requires isolated Wayland"]
+fn native_bound_focus_close_dispatch() {
+    assert_eq!(crate::env::var("RUNE_GEOMETRY_TEST").as_deref(), Some("1"));
+    crate::orderly_exit();
+    use winit::platform::wayland::EventLoopBuilderExtWayland;
+    struct Probe {
+        windows: Windows,
+        handle: Arc<Mutex<Option<WindowHandle>>>,
+        trace: Arc<Mutex<Vec<&'static str>>>,
+    }
+    impl ApplicationHandler<WakeEvent> for Probe {
+        fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
+            self.windows.new_events(el, cause);
+        }
+        fn resumed(&mut self, el: &ActiveEventLoop) {
+            self.windows.resumed(el);
+            let handle = self.handle.lock().unwrap().clone().unwrap();
+            handle.focus();
+            handle.close();
+        }
+        fn user_event(&mut self, el: &ActiveEventLoop, event: WakeEvent) {
+            let kind = match &event {
+                WakeEvent::Focus(..) => Some("focus-complete"),
+                WakeEvent::Window(_, WindowRequest::Close, _) => Some("close-complete"),
+                _ => None,
+            };
+            self.windows.user_event(el, event);
+            if let Some(kind) = kind {
+                self.trace.lock().unwrap().push(kind);
+            }
+        }
+        fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+            self.windows.window_event(el, id, event);
+        }
+        fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+            self.windows.about_to_wait(el);
+        }
+        fn exiting(&mut self, el: &ActiveEventLoop) {
+            self.windows.exiting(el);
+            self.trace.lock().unwrap().push("loop-exit");
+        }
+    }
+    let event_loop = winit::event_loop::EventLoop::<WakeEvent>::with_user_event().with_wayland().with_any_thread(true).build().unwrap();
+    let trace = Arc::new(Mutex::new(Vec::new()));
+    let state = trace.clone();
+    let handle = Arc::new(Mutex::new(None));
+    let created = handle.clone();
+    let app = crate::App::new(AppSpec::new("Bound FIFO", (300.0, 200.0), || Arc::new(Mutex::new(Vec::<&'static str>::new())), |_, _| crate::el()))
+        .attention_wait(Duration::from_secs(5))
+        .init(move || state)
+        .on_close(|s, _| s.lock().unwrap().push("close-hook"));
+    let windows = test_windows(&event_loop, Box::new(move |_| {
+        vec![WindowSpec::from_app("fifo", app).on_created(move |h| *created.lock().unwrap() = Some(h)).boxed()]
+    }));
+    let mut probe = Probe { windows, handle, trace: trace.clone() };
+    event_loop.run_app(&mut probe).unwrap();
+    assert!(probe.windows.hosts.iter().all(Option::is_none), "finished native host was cleaned up");
+    assert_eq!(*trace.lock().unwrap(), ["focus-complete", "close-hook", "close-complete", "loop-exit"], "bound native dispatch, close and loop-exit order");
+    println!("BOUND FIFO PASS");
 }
 
 #[test]

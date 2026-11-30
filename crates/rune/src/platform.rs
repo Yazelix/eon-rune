@@ -1,6 +1,8 @@
 pub(crate) mod accent;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 pub(crate) mod activation;
+#[cfg(any(test, all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))))]
+pub(crate) mod attention;
 pub(crate) mod app_icon;
 pub(crate) mod caret_blink;
 #[cfg(any(target_os = "linux", target_os = "macos", all(test, not(target_arch = "wasm32"))))]

@@ -121,6 +121,12 @@ pub(in crate::window) struct Host {
     pub(in crate::window) placement_watch: super::placement::PlacementWatch,
     pub(in crate::window) args: Args,
     pub(in crate::window) keep_running: bool,
+    /// `App::attention_wait`: Wayland attention requests wait for the compositor this long.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android"))), allow(dead_code))]
+    pub(in crate::window) attention_wait: Option<std::time::Duration>,
+    /// When the window request or focus being handled was sent (`Host::stamped`); `None` for a
+    /// request the host drains or makes itself, which counts from when it is handled.
+    pub(in crate::window) request_at: Option<crate::time::Instant>,
     /// What the window still owes after its first frame (`post_frame`).
     #[cfg(target_os = "windows")]
     pub(in crate::window) chores: super::win32::post_frame::Chores,

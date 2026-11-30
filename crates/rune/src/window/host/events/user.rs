@@ -3,6 +3,14 @@
 use super::*;
 
 impl Host {
+    /// Handles a window request or focus sent at `at`: an `App::attention_wait` deadline counts
+    /// from when the handle sent it, not from when the loop got to it.
+    pub(in crate::window) fn stamped(&mut self, at: crate::time::Instant, f: impl FnOnce(&mut Self)) {
+        self.request_at = Some(at);
+        f(self);
+        self.request_at = None;
+    }
+
     pub(in crate::window) fn handle_user_event(&mut self, event_loop: &ActiveEventLoop, event: WakeEvent) {
         if !self.started {
             if matches!(event, WakeEvent::App(_)) {
@@ -17,13 +25,13 @@ impl Host {
                     self.drain(event_loop, true);
                 }
                 crate::window::host::gpu_loss::LatchedWakeAction::CloseOrHide => {
-                    if let WakeEvent::Window(_, req) = event {
+                    if let WakeEvent::Window(_, req, _) = event {
                         self.window_request(event_loop, req);
                         self.shell(event_loop);
                     }
                 }
                 crate::window::host::gpu_loss::LatchedWakeAction::NonGpuShell => match event {
-                    WakeEvent::Focus(_) => self.focus(event_loop),
+                    WakeEvent::Focus(_, at) => self.stamped(at, |h| h.focus(event_loop)),
                     WakeEvent::Position(_, position) => self.set_position(event_loop, position),
                     WakeEvent::LogicalPosition(_, position) => self.set_logical_position(event_loop, position),
                     WakeEvent::OuterFrame(_, position, size) => self.set_outer_frame(event_loop, position, size),
@@ -75,11 +83,11 @@ impl Host {
                     if let Some(w) = self.win.as_ref() { w.request_redraw(); }
                 }
             }
-            WakeEvent::Window(_, request) => {
-                self.window_request(event_loop, request);
+            WakeEvent::Window(_, request, at) => {
+                self.stamped(at, |h| h.window_request(event_loop, request));
                 self.shell(event_loop);
             }
-            WakeEvent::Focus(_) => self.focus(event_loop),
+            WakeEvent::Focus(_, at) => self.stamped(at, |h| h.focus(event_loop)),
             WakeEvent::Position(_, position) => self.set_position(event_loop, position),
             WakeEvent::LogicalPosition(_, position) => self.set_logical_position(event_loop, position),
             WakeEvent::OuterFrame(_, position, size) => self.set_outer_frame(event_loop, position, size),
