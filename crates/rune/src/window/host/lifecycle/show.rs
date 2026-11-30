@@ -183,13 +183,34 @@ impl Host {
         }
     }
 
+    /// `WindowHandle::request_attention` on a shown window: never restores, raises or focuses.
+    /// Wayland takes the serial-less attend (`platform::attention::route`); elsewhere it is winit's
+    /// informational attention request.
+    pub(in crate::window) fn request_attention(&mut self, event_loop: &ActiveEventLoop) {
+        if self.gpu_loss_failed() || self.shown_win().is_none() { return; }
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
+        if is_wayland(event_loop) {
+            let crate::platform::attention::Route::Attend(limit) = crate::platform::attention::route(true, self.attention_wait) else {
+                unreachable!("attention never takes the Activator")
+            };
+            let at = self.request_at.unwrap_or_else(crate::time::now);
+            let Some(w) = self.win.as_mut() else { return };
+            crate::platform::activation::attend::request(&mut w.native.attention, &w.window, None, at, limit);
+            return;
+        }
+        let _ = event_loop;
+        if let Some(w) = &self.win {
+            w.window.request_user_attention(Some(winit::window::UserAttentionType::Informational));
+        }
+    }
+
     /// Wayland: activates this window with an explicit token, or requests an `xdg_activation_v1`
     /// token non-blockingly using the latest per-seat input serial and requesting `wl_surface`.
     /// Falls back to `request_user_attention(Informational)` when no serial exists or the protocol
     /// is unavailable.
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
     fn wayland_activate(&mut self, token: Option<String>) {
-        if let Some(limit) = self.attention_wait {
+        if let crate::platform::attention::Route::Attend(limit) = crate::platform::attention::route(false, self.attention_wait) {
             // Blocks until the compositor has processed it or the deadline passes, so nothing is
             // in flight when a close queued after it runs (`App::attention_wait`).
             let at = self.request_at.unwrap_or_else(crate::time::now);

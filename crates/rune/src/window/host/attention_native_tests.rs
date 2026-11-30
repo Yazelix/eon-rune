@@ -68,6 +68,14 @@ fn force_timeout(h: &mut Host) {
 /// A focus sent at `at`, as `WakeEvent::Focus` hands it to the host.
 fn focus(h: &mut Host, el: &ActiveEventLoop, at: Instant) { h.stamped(at, |h| h.focus(el)); }
 
+/// An attention request sent at `at`, as `WakeEvent::Attention` hands it to the host.
+fn ask(h: &mut Host, el: &ActiveEventLoop, at: Instant) { h.stamped(at, |h| h.request_attention(el)); }
+
+/// Whether the window ever bound upstream's serial `Activator` (A2: attention never does).
+fn activator_bound(h: &mut Host) -> bool {
+    !matches!(h.win.as_ref().expect("a shown window").native.activator, crate::platform::activation::ActivatorSlot::Unbound)
+}
+
 /// A window request sent at `at`, as `WakeEvent::Window` hands it to the host.
 fn request(h: &mut Host, el: &ActiveEventLoop, req: WindowRequest, at: Instant) { h.stamped(at, |h| h.window_request(el, req)); }
 
@@ -85,11 +93,20 @@ fn checks(el: &ActiveEventLoop, h: &mut Host, proxy: &EventLoopProxy<WakeEvent>,
     assert_eq!((phase(h), counts(h).unwrap().exchanges), ("ready", 2), "the connection is still sound");
     println!("ATTENTION N1 PASS {took:?}");
 
+    // An attention-only request shares focus's exchange and wait, never the serial Activator.
+    let before = counts(h).unwrap();
+    ask(h, el, crate::time::now());
+    let want = Counts { exchanges: before.exchanges + 1, activates: before.activates + 1, syncs: before.syncs + 1 };
+    assert_eq!(counts(h), Some(want), "attention runs a full exchange");
+    assert!(!activator_bound(h), "attention never reaches the Activator");
+
     // n6: a request handled after its deadline doesn't run an exchange.
     let before = counts(h).unwrap();
     let took = timed(|| focus(h, el, stale()));
     assert!(took < Duration::from_millis(100), "{took:?}");
     assert_eq!((phase(h), counts(h).unwrap()), ("ready", before));
+    ask(h, el, stale());
+    assert_eq!((phase(h), counts(h).unwrap()), ("ready", before), "a stale attention request runs no exchange either");
     request(h, el, WindowRequest::Open(None), stale());
     assert_eq!((phase(h), counts(h).unwrap()), ("ready", before), "an open's focus keeps the stamp");
     request(h, el, WindowRequest::Open(Some("stale-token".into())), stale());
@@ -131,6 +148,15 @@ fn checks(el: &ActiveEventLoop, h: &mut Host, proxy: &EventLoopProxy<WakeEvent>,
     let took = timed(|| focus(&mut plain, el, crate::time::now()));
     assert!(took < Duration::from_millis(100), "{took:?}");
     assert_eq!(phase(&mut plain), "unprobed");
+    // Attention without `attention_wait` binds nothing, waits for nothing, and leaves the serial
+    // Activator unbound (the focus above may have bound it, so a fresh window asks).
+    let mut fresh = make(proxy.clone(), pool.clone(), "plain-attention", false);
+    fresh.resume(el);
+    let took = timed(|| ask(&mut fresh, el, crate::time::now()));
+    assert!(took < Duration::from_millis(100), "{took:?}");
+    assert_eq!(phase(&mut fresh), "unprobed");
+    assert!(!activator_bound(&mut fresh), "attention never reaches the Activator");
+    fresh.release();
     println!("ATTENTION N4 PASS");
 
     plain.release();

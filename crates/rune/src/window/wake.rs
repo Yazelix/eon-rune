@@ -16,6 +16,8 @@ pub(crate) enum WakeEvent {
     /// Stamped when sent: `App::attention_wait` counts a request's deadline from then.
     Window(usize, WindowRequest, crate::time::Instant),
     Focus(usize, crate::time::Instant),
+    /// `WindowHandle::request_attention`, sent at the stamp: attention without focus.
+    Attention(usize, crate::time::Instant),
     Position(usize, (i32, i32)),
     LogicalPosition(usize, (f64, f64)),
     #[cfg(not(target_arch = "wasm32"))]

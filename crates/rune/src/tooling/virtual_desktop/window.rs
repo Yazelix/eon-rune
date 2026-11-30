@@ -567,6 +567,9 @@ impl Member for Window {
                 WakeEvent::Position(_, p) => self.move_to(desktop.to_points(p)),
                 WakeEvent::LogicalPosition(_, (x, y)) => self.move_to((x as f32, y as f32)),
                 WakeEvent::Focus(..) if self.life.shown() => { changes.front = true; changes.keys = true; }
+                // Attention never brings a window forward or gives it keys; a headless desktop has
+                // no Dock or urgency to show.
+                WakeEvent::Attention(..) => {}
                 WakeEvent::ResizeAnchor(_, anchor) => { self.resize_anchor = anchor; self.app.rt_mut().host.set_resize_anchor(anchor); }
                 WakeEvent::SizeLimits(_, limits) => self.limits = limits.as_tuple(),
                 WakeEvent::AspectRatio(_, _) => {}
