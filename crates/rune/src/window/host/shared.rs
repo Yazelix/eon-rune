@@ -202,6 +202,7 @@ impl Host {
             on_power: None,
             on_open_args: None,
             on_spotlight_open: None,
+            on_window_event: None,
             on_geometry: None,
             on_placement,
             turn_scope,

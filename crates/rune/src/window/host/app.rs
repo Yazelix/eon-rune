@@ -3,6 +3,8 @@
 
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
+use winit::{event::WindowEvent, window::Window};
+
 use crate::app::{Shared, TurnScope, WindowRequests};
 use crate::compose::Compositor;
 use crate::el::Tx;
@@ -22,8 +24,17 @@ pub(crate) trait WindowApp {
     fn rt_mut(&mut self) -> &mut RuntimeCore;
     fn with_driver(&mut self, f: &mut dyn FnMut(&mut RuntimeCore, &mut dyn AppDriver));
 
+    #[cfg(all(test, target_os = "linux"))]
+    #[allow(dead_code)]
+    fn test_any(&self) -> &dyn std::any::Any;
+    #[cfg(all(test, target_os = "linux"))]
+    #[allow(dead_code)]
+    fn test_any_mut(&mut self) -> &mut dyn std::any::Any;
+
     fn enter_turn(&mut self) -> bool;
     fn leave_turn(&mut self);
+    /// Runs `App::on_window_event`: whether it consumed the event, and whether the view is stale.
+    fn run_window_event(&mut self, window: &Window, event: &WindowEvent, mods: crate::Mods) -> Option<(bool, bool)>;
     fn run_on_close_request(&mut self) -> Option<crate::CloseResponse>;
     fn has_quit_request(&self) -> bool;
     fn run_on_quit_request(&mut self, reason: crate::QuitReason) -> Option<crate::QuitResponse>;
@@ -163,6 +174,7 @@ pub(in crate::window) fn test_app_with_requests<S: 'static>(
         on_power: None,
         on_open_args: None,
         on_spotlight_open: None,
+        on_window_event: None,
         on_geometry: None,
         on_placement: None,
         turn_scope: None,
@@ -193,6 +205,7 @@ pub(crate) struct TypedWindowApp<S: 'static> {
     pub(super) on_power: Option<crate::power::OnPower<S>>,
     pub(super) on_open_args: Option<crate::open_url::incoming::OnOpenArgs<S>>,
     pub(super) on_spotlight_open: Option<crate::spotlight::OnSpotlightOpen<S>>,
+    pub(super) on_window_event: Option<crate::app::OnWindowEvent<S>>,
     pub(super) on_geometry: Option<crate::window::geometry::OnWindowGeometry<S>>,
     pub(super) on_placement: Option<crate::window::placement::OnPlacement<S>>,
     pub(super) turn_scope: Option<TurnScope<S>>,
@@ -225,6 +238,7 @@ impl<S: 'static> TypedWindowApp<S> {
             on_power: None,
             on_open_args: None,
             on_spotlight_open: None,
+            on_window_event: None,
             on_geometry: None,
             on_placement: None,
             turn_scope: None,
@@ -282,6 +296,7 @@ impl<S: 'static> TypedWindowApp<S> {
             on_power: None,
             on_open_args: None,
             on_spotlight_open: None,
+            on_window_event: None,
             on_geometry: None,
             on_placement: spec.placement.on_placement,
             turn_scope,
@@ -300,7 +315,7 @@ impl<S: 'static> TypedWindowApp<S> {
         );
         let on_open_args = app.on_open_args.take();
         let on_spotlight_open = app.on_spotlight_open.take();
-        let on_geometry = app.on_window_geometry;
+        let (on_window_event, on_geometry) = (app.on_window_event, app.on_window_geometry);
         let on_placement = app.placement.on_placement;
         let comp = app.compositor.take();
         let (layout_seed, keep_layout) = (app.layout_seed.take(), app.keep_layout.take());
@@ -318,7 +333,7 @@ impl<S: 'static> TypedWindowApp<S> {
         };
         let turn_scope = rt.take_turn_scope();
         Self {
-            rt, shared, shared_waker: waker, shared_defaults: Some(shared_defaults), comp, on_frame_drawn: None, on_close_request, on_quit_request, on_close, on_rest, on_quit, on_quit_cleanup, keep_visible_during_quit_cleanup, on_reopen, on_power, on_open_args, on_spotlight_open, on_geometry, on_placement, turn_scope, turn_scope_key: None,
+            rt, shared, shared_waker: waker, shared_defaults: Some(shared_defaults), comp, on_frame_drawn: None, on_close_request, on_quit_request, on_close, on_rest, on_quit, on_quit_cleanup, keep_visible_during_quit_cleanup, on_reopen, on_power, on_open_args, on_spotlight_open, on_window_event, on_geometry, on_placement, turn_scope, turn_scope_key: None,
             keep_layout, kept_layout: layout_seed,
             #[cfg(all(debug_assertions, not(target_os = "android")))]
             dev_state,
@@ -337,6 +352,12 @@ impl<S: 'static> TypedWindowApp<S> {
 }
 
 impl<S: 'static> WindowApp for TypedWindowApp<S> {
+    #[cfg(all(test, target_os = "linux"))]
+    fn test_any(&self) -> &dyn std::any::Any { self }
+
+    #[cfg(all(test, target_os = "linux"))]
+    fn test_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+
     fn rt(&self) -> &RuntimeCore { self.rt.core() }
 
     fn rt_mut(&mut self) -> &mut RuntimeCore { self.rt.core_mut() }
@@ -507,6 +528,18 @@ impl<S: 'static> WindowApp for TypedWindowApp<S> {
             true
         }));
         true
+    }
+
+    fn run_window_event(&mut self, window: &Window, event: &WindowEvent, mods: crate::Mods) -> Option<(bool, bool)> {
+        let hook = self.on_window_event?;
+        let mut consumed = false;
+        let stale = self.rt.update_if(|state, tx| {
+            tx.mods = mods;
+            tx.key_repeat = matches!(event, WindowEvent::KeyboardInput { event, .. } if event.repeat);
+            consumed = hook(state, window, event, tx);
+            consumed && !tx.live_only
+        });
+        Some((consumed, stale))
     }
 
     fn watches_geometry(&self) -> bool { self.on_geometry.is_some() }

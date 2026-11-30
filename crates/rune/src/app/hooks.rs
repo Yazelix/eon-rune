@@ -80,6 +80,9 @@ impl<S> TurnScope<S> {
         }
     }
 }
+/// `App::on_window_event`'s hook.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) type OnWindowEvent<S> = fn(&mut S, &winit::window::Window, &winit::event::WindowEvent, &mut Tx) -> bool;
 
 impl<S: 'static> App<S> {
     /// Called once per native focus transition, including while hidden or occluded.
@@ -242,6 +245,24 @@ impl<S: 'static> App<S> {
     /// ```
     pub fn on_close_request(mut self, f: fn(&mut S, &mut Tx) -> CloseResponse) -> Self {
         self.on_close_request = Some(f);
+        self
+    }
+
+    /// Observes each native window event before Rune handles it, with the original winit
+    /// event and window. Return true to consume an input event (keys, IME, pointer, wheel,
+    /// touch and gestures): Rune's key mapping, pointer recognition and wheel normalization then
+    /// skip it. Lifecycle, focus, redraw, geometry and modifier events always continue to Rune.
+    /// A returned true also marks state changed; call `tx.live_only()` when the view reads
+    /// nothing that changed. Native windows only: headless tooling and the web don't call it.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+    pub fn on_window_event(
+        mut self,
+        f: fn(&mut S, &winit::window::Window, &winit::event::WindowEvent, &mut Tx) -> bool,
+    ) -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        { self.on_window_event = Some(f); }
+        #[cfg(target_arch = "wasm32")]
+        let _ = f;
         self
     }
 

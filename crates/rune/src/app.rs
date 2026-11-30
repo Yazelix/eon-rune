@@ -56,6 +56,8 @@ pub(crate) use web_island::IslandControl;
 pub(crate) use config::{ambient_period_from_fps, normalize_wheel_line, RuntimeConfig};
 #[cfg(any(debug_assertions, test))]
 pub(crate) use dev_state::DevState;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use hooks::OnWindowEvent;
 pub(crate) use hooks::TurnScope;
 pub(crate) use quit_request::{QuitCleanupHook, QuitRequestHook};
 pub(crate) use requests::{window_request_order, Activation, Shared, SharedCore, WindowRequest, WindowRequests};
@@ -136,6 +138,8 @@ pub struct App<S: 'static> {
     pub(crate) on_window: Option<OnWindow>,
     pub(crate) on_window_released: Option<OnWindow>,
     pub(crate) on_ready: Option<OnWindow>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) on_window_event: Option<OnWindowEvent<S>>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) on_window_geometry: Option<crate::window::geometry::OnWindowGeometry<S>>,
     pub(crate) placement: crate::window::placement::AppPlacement<S>,
@@ -260,6 +264,8 @@ impl<S: 'static> App<S> {
             on_window: None,
             on_window_released: None,
             on_ready: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            on_window_event: None,
             #[cfg(not(target_arch = "wasm32"))]
             on_window_geometry: None,
             placement: Default::default(),
