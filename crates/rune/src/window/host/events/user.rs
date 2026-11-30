@@ -88,6 +88,7 @@ impl Host {
                 self.shell(event_loop);
             }
             WakeEvent::Focus(_, at) => self.stamped(at, |h| h.focus(event_loop)),
+            WakeEvent::Attention(_, at) => self.stamped(at, |h| h.request_attention(event_loop)),
             WakeEvent::Position(_, position) => self.set_position(event_loop, position),
             WakeEvent::LogicalPosition(_, position) => self.set_logical_position(event_loop, position),
             WakeEvent::OuterFrame(_, position, size) => self.set_outer_frame(event_loop, position, size),

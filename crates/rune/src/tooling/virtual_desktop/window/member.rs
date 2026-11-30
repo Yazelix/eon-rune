@@ -93,6 +93,9 @@ impl Member for Window {
                 }
                 WakeEvent::Zoom(_) => {}
                 WakeEvent::Focus(..) if self.life.shown() => { changes.front = true; changes.keys = true; }
+                // Attention never brings a window forward or gives it keys; a headless desktop has
+                // no Dock or urgency to show.
+                WakeEvent::Attention(..) => {}
                 #[cfg(not(target_arch = "wasm32"))]
                 WakeEvent::Level(_, on) => self.on_top = on,
                 #[cfg(not(target_arch = "wasm32"))]
