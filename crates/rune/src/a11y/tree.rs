@@ -51,6 +51,7 @@ struct Stamp {
     commits: u64,
     live_texts: u64,
     scrolls: u64,
+    clip_geometry: Option<u64>,
     text_fills: u64,
     text_settled: u64,
     focus: u64,
@@ -220,6 +221,8 @@ pub(super) struct Walk {
     /// Vertical window-space clip band from clipping/scrolling ancestors, for a long field's
     /// drawn-line geometry.
     pub(super) clip_y: [f32; 2],
+    /// Unrounded AX viewport intersection in window points, including an active empty clip.
+    pub(super) clip: Option<AkRect>,
     /// Inside a secure ancestor: descendants are omitted so a secure container never leaks its
     /// children's text into the tree.
     secure: bool,
@@ -520,6 +523,32 @@ impl RuntimeCore {
         })
     }
 
+    /// What moves an `El::a11y_clip` viewport's descendants against it: their drawn boxes and
+    /// the scroll shifts above them. `None` without a viewport.
+    fn a11y_clip_geometry(&self) -> Option<u64> {
+        let mut clip_root = None;
+        let mut clip_geometry = None;
+        for (i, n) in self.tree.nodes.iter().enumerate() {
+            // In preorder, the first parent before the viewport ends its subtree.
+            if clip_root.is_some_and(|root| n.parent.is_none_or(|p| p < root)) { clip_root = None; }
+            if clip_root.is_none() && n.a11y.more.as_deref().is_some_and(|m| m.clip) { clip_root = Some(i); }
+            if let Some(root) = clip_root {
+                let h = clip_geometry.get_or_insert(0);
+                for v in self.paint.drawn[i].into_iter().chain(self.paint.drawn_scale.get(i).copied()) {
+                    *h = mix(*h, u64::from(v.to_bits()));
+                }
+                // Outside the viewport, only its ancestors' scroll transforms affect its clip.
+                let ancestors = std::iter::successors(Some(i), |&p| {
+                    if i == root { self.tree.nodes[p].parent } else { None }
+                });
+                for v in ancestors.filter_map(|p| self.a11y_scroll_shift(p)).flatten() {
+                    *h = mix(*h, u64::from(v.to_bits()));
+                }
+            }
+        }
+        clip_geometry
+    }
+
     fn a11y_stamp(&mut self) -> Stamp {
         let mut scrolls = 0u64;
         for (id, s) in &self.scroll.scrolls {
@@ -561,10 +590,12 @@ impl RuntimeCore {
         }
         let focus = self.a11y_focus_hash();
         let caret_sel = self.a11y_caret_sel_hash();
+        let clip_geometry = self.a11y_clip_geometry();
         Stamp {
             commits: self.commit.commits,
             live_texts: self.frame.live_text_gen,
             scrolls,
+            clip_geometry,
             text_fills,
             text_settled,
             focus,

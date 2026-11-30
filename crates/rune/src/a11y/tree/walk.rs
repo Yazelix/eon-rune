@@ -80,26 +80,11 @@ impl RuntimeCore {
                 scrolled: up.scrolled,
                 in_sticky: up.in_sticky || self.has_anchor(i) || (has_sticky && self.sticky_of(i).is_some()),
                 clip_y: up.clip_y,
+                clip: up.clip,
                 secure: up.secure || n.is_secure(),
                 delegated_a11y: up.delegated_a11y,
             };
-            if let Some(p) = n.parent {
-                let pn = &self.tree.nodes[p];
-                if !self.allowed(p) || self.subtree_exiting(p) {
-                    w.delegated_a11y = false;
-                } else if !pn.a11y.disabled && pn.handlers.get().is_some_and(|h| h.on_a11y_action.is_some()) {
-                    w.delegated_a11y = true;
-                }
-                if pn.vis.clip.is_some() || pn.scroll.is_some() {
-                    let pr = self.paint.drawn[p];
-                    w.clip_y = [w.clip_y[0].max(pr[1]), w.clip_y[1].min(pr[1] + pr[3].max(0.0))];
-                }
-                if let Some(st) = self.scroll.scrolls.get(&pn.id) {
-                    let [x, y] = self.content_to_window(p, [st.drawn_x, st.drawn.y()]);
-                    w.shift = [w.shift[0] + x, w.shift[1] + y];
-                    w.scrolled = true;
-                }
-            }
+            if let Some(p) = n.parent { self.a11y_enter(p, &mut w); }
             if !w.gone {
                 w.gone = n.is_moved_stub() || n.a11y.hidden || n.vis.opacity <= 0.01 || self.is_exiting(n.id)
                     || !self.scene.contains(n.id)
