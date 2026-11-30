@@ -94,6 +94,7 @@ pub(crate) struct A11yTree {
     stamp_nodes: Vec<usize>,
     stamp_key: Option<StampKey>,
     stamp: Option<Stamp>,
+    proxy_focus: Option<AkId>,
     /// The next update must hold the whole tree (activation, or the adapter asked again).
     full: bool,
     /// First activation found the runtime out of date (or unbuilt), so one covered wake must
@@ -251,6 +252,7 @@ struct Found {
     /// (parent slot, child id) in tree order.
     kids: Vec<(usize, AkId)>,
     focus: AkId,
+    proxy_focus: Option<AkId>,
     scrollers: Vec<(usize, Walk)>,
     sticky_nodes: Vec<(usize, [f32; 2])>,
     long_fields: Vec<(usize, Walk, u64)>,
@@ -294,6 +296,7 @@ impl RuntimeCore {
         tree.stamp_key = None;
         if first && stale { tree.activation_build = true; }
         name.clone_into(&mut tree.name);
+        if self.a11y_view_changed() { self.invalidate(); }
     }
 
     /// Whether first activation still owes one view build while covered.
@@ -309,7 +312,16 @@ impl RuntimeCore {
     }
 
     /// Nobody listens any more: drop the tree and stop building it.
-    pub(crate) fn a11y_deactivate(&mut self) { self.host.a11y_deactivate(); }
+    pub(crate) fn a11y_deactivate(&mut self) {
+        if self.host.a11y().is_none() { return; }
+        self.host.a11y_deactivate();
+        self.clear_a11y_proxy_actions();
+        if self.a11y_view_changed() { self.invalidate(); }
+    }
+
+    pub(crate) fn a11y_view_changed(&self) -> bool {
+        self.commit.a11y_view.is_some_and(|seen| seen != self.host.a11y().is_some())
+    }
 
     /// Whether an assistive client has activated this runtime's accessibility tree.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -360,7 +372,7 @@ impl RuntimeCore {
     /// The update to send the adapter, when the tree is active and something it shows changed
     /// since the last one. `None` before the first frame has laid anything out.
     pub(crate) fn a11y_update(&mut self) -> Option<TreeUpdate> {
-        if self.host.a11y().is_none() || self.paint.drawn.len() != self.tree.nodes.len() || self.tree.nodes.is_empty() { return None; }
+        if self.host.a11y().is_none() || self.a11y_view_changed() || self.paint.drawn.len() != self.tree.nodes.len() || self.tree.nodes.is_empty() { return None; }
         let stamp = self.a11y_stamp();
         let tree = self.host.a11y()?;
         if !tree.full && !tree.held && tree.stamp.as_ref() == Some(&stamp) { return None; }
@@ -456,6 +468,7 @@ impl RuntimeCore {
             tree.changes = Changes { structure, moved };
             tree.scrollers = found.scrollers;
             tree.sticky_nodes = found.sticky_nodes;
+            tree.proxy_focus = found.proxy_focus;
             tree.long_fields = found.long_fields.iter().map(|&(i, _, _)| i).collect();
             TreeUpdate { nodes: out, tree: full.then(|| self.a11y_info()), tree_id: TreeId::ROOT, focus: found.focus }
         };
@@ -477,8 +490,9 @@ impl RuntimeCore {
         }
     }
 
-    /// The node holding keyboard focus, when it is in the sent tree.
+    /// The accessibility focus in the sent tree.
     fn a11y_focus_now(&self) -> AkId {
+        if let Some(id) = self.host.a11y().and_then(|t| t.proxy_focus) { return id; }
         let Some(i) = self.focused_index() else { return ROOT };
         let n = &self.tree.nodes[i];
         let id = self.link_focus().filter(|&k| n.text.as_ref().is_some_and(|t| k < t.cold.links.len()))
