@@ -82,3 +82,10 @@ test_group! { native =>
 #[path = "skip_reason_native_tests.rs"]
 mod skip_reason_native;
 }
+
+#[cfg(test)]
+test_group! { native =>
+#[cfg(all(test, target_os = "linux"))]
+#[path = "device_loss_tests.rs"]
+mod device_loss;
+}

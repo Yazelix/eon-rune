@@ -11,7 +11,7 @@ use super::Host;
 use super::create::set_window_alpha;
 use crate::window::DriverBridge;
 use crate::app::{Activation, WindowRequest};
-use crate::render::loss_latch::{GpuFailureKind, GpuLossPolicy};
+use crate::render::loss_latch::{GpuFailureKind, GpuLossPolicy, TerminalLoss};
 use crate::render::SurfaceSetupError;
 use crate::window::chrome;
 use crate::window::file_drop::FileDrop;
@@ -34,6 +34,31 @@ pub(in crate::window) fn publish_and_wake(
             shared.set_window_error(Some(reason.to_owned()));
         }
         waker();
+    }
+}
+
+/// A window's hold on its current device's loss: hands each renderer the device's
+/// `Frame::device_loss` signal and, under `GpuLossPolicy::Recover`, wakes the app once when that
+/// device is reported lost, so the window replaces it on its next turn (a `Terminal` window's
+/// latch wakes it instead). Binding a new device drops the hook on the old one.
+pub(in crate::window) struct DeviceLossWake {
+    shared: Weak<crate::app::SharedCore>,
+    hook: Option<crate::render::RecoverWake>,
+}
+
+impl DeviceLossWake {
+    pub(in crate::window) fn new(shared: &Arc<crate::app::SharedCore>) -> Self {
+        Self { shared: Arc::downgrade(shared), hook: None }
+    }
+
+    pub(in crate::window) fn bind(&mut self, terminal_loss: &TerminalLoss, gpu: &crate::render::Gpu, renderer: &mut crate::render::Renderer) {
+        renderer.device_loss = Some(gpu.device_loss());
+        self.hook = None;
+        if terminal_loss.is_terminal() { return; }
+        let shared = self.shared.clone();
+        self.hook = Some(gpu.add_recover_wake(Arc::new(move || {
+            if let Some(shared) = shared.upgrade() { shared.wake_app(); }
+        })));
     }
 }
 

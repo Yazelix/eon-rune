@@ -151,7 +151,7 @@ impl Host {
         crate::render::surface_gpu(&gpu);
         // A Terminal window watches the new device as it did the old one (the CPU-first handover
         // switches a window to the GPU through here too).
-        install_gpu(&mut self.gpu, &self.terminal_loss, gpu, renderer);
+        install_gpu(&mut self.gpu, &self.terminal_loss, &mut self.device_wake, gpu, renderer);
         self.sync_window_backdrop(true);
         Ok(())
     }
@@ -361,13 +361,15 @@ pub(in crate::window::host) fn set_window_alpha(
 
 /// Installs a freshly made device as the window's GPU, attaching the window's terminal latch to it
 /// first so a loss on the new device latches (`GpuLossPolicy::Terminal`) and a latch detached by a
-/// clean release re-arms.
+/// clean release re-arms, and binding the device's loss signal (`DeviceLossWake`).
 pub(in crate::window) fn install_gpu(
     slot: &mut Option<(Arc<Gpu>, Renderer)>,
     terminal_loss: &TerminalLoss,
+    device_wake: &mut crate::window::host::gpu_loss::DeviceLossWake,
     gpu: Arc<Gpu>,
-    renderer: Renderer,
+    mut renderer: Renderer,
 ) {
     terminal_loss.attach_gpu(&gpu);
+    device_wake.bind(terminal_loss, &gpu, &mut renderer);
     *slot = Some((gpu, renderer));
 }

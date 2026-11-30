@@ -1,0 +1,1 @@
+- Native window compositors can observe device loss through `Frame::device_loss()`. Rune wakes the window when its device reports loss, and a frame on the replacement device carries its own signal.
