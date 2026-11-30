@@ -124,27 +124,27 @@ fn latched_window_and_wake_events_drop_view_input_and_redraws_while_keeping_clos
     // Wake events: App wake, Close/Hide, and non-GPU shell actions pass; Show/Open/DisplayTick/Live drop.
     assert_eq!(classify_latched_wake_event(&WakeEvent::App(0)), LatchedWakeAction::DrainApp);
     assert_eq!(
-        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Close)),
+        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Close, crate::time::now())),
         LatchedWakeAction::CloseOrHide,
     );
     assert_eq!(
-        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Hide)),
+        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Hide, crate::time::now())),
         LatchedWakeAction::CloseOrHide,
     );
     assert_eq!(
-        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Show)),
+        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Show, crate::time::now())),
         LatchedWakeAction::Drop,
     );
     assert_eq!(
-        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Open(None))),
+        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Open(None), crate::time::now())),
         LatchedWakeAction::Drop,
     );
     assert_eq!(
-        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Open(Some("tok".into())))),
+        classify_latched_wake_event(&WakeEvent::Window(0, WindowRequest::Open(Some("tok".into())), crate::time::now())),
         LatchedWakeAction::Drop,
     );
     assert_eq!(classify_latched_wake_event(&WakeEvent::Live(0)), LatchedWakeAction::Drop);
-    assert_eq!(classify_latched_wake_event(&WakeEvent::Focus(0)), LatchedWakeAction::NonGpuShell);
+    assert_eq!(classify_latched_wake_event(&WakeEvent::Focus(0, crate::time::now())), LatchedWakeAction::NonGpuShell);
     assert_eq!(
         classify_latched_wake_event(&WakeEvent::ColorScheme(0, crate::ColorScheme::Dark)),
         LatchedWakeAction::NonGpuShell,

@@ -66,3 +66,11 @@ test_group! { native =>
 #[path = "geometry_native_tests.rs"]
 mod geometry_native_tests;
 }
+
+#[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+#[path = "attention_native_tests.rs"]
+mod attention_native_tests;
+}

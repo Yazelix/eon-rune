@@ -227,6 +227,7 @@ impl Host {
                 macos_window,
                 windows_window,
                 exclude_from_capture: None,
+                attention_wait: None,
                 keep_awake: false,
                 color_scheme,
                 window_backdrop,

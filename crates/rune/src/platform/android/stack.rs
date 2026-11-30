@@ -456,16 +456,16 @@ impl PageStack {
         let mut changed = false;
         for event in events {
             match event {
-                WakeEvent::Window(slot, WindowRequest::Open(_) | WindowRequest::Show) => {
+                WakeEvent::Window(slot, WindowRequest::Open(_) | WindowRequest::Show, _) => {
                     changed |= self.show_slot(slot);
                 }
-                WakeEvent::Window(slot, WindowRequest::Hide) => {
+                WakeEvent::Window(slot, WindowRequest::Hide, _) => {
                     changed |= self.hide_slot(slot);
                 }
-                WakeEvent::Window(slot, WindowRequest::Close) => {
+                WakeEvent::Window(slot, WindowRequest::Close, _) => {
                     changed |= self.close_slot(slot);
                 }
-                WakeEvent::Focus(slot) => {
+                WakeEvent::Focus(slot, _) => {
                     changed |= self.focus_slot(slot);
                 }
                 WakeEvent::ColorScheme(slot, scheme) => {
