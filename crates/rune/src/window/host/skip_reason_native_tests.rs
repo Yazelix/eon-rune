@@ -105,6 +105,9 @@ fn native_frame_skips_report_their_reason() {
     assert!(std::env::var_os("DISPLAY").is_none());
     struct Probe { host: Host, log: Log, terminal: Vec<(Host, Log)>, ran: bool }
     impl ApplicationHandler<WakeEvent> for Probe {
+        fn exiting(&mut self, _: &ActiveEventLoop) {
+            crate::platform::wayland::teardown::shutdown_globals();
+        }
         fn resumed(&mut self, el: &ActiveEventLoop) {
             checks(&mut self.host, &self.log, &mut self.terminal, el);
             self.ran = true;
