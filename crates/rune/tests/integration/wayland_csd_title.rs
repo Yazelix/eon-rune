@@ -1,5 +1,5 @@
 #[test]
-fn wayland_csd_title_feature_is_default_on_and_opt_out_keeps_notitle_frames() {
+fn wayland_csd_title_feature_is_default_on_and_opt_out_drops_adwaita_frames() {
     let rune_manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
         .expect("read crates/rune/Cargo.toml");
 
@@ -22,8 +22,8 @@ fn wayland_csd_title_feature_is_default_on_and_opt_out_keeps_notitle_frames() {
         .find(|line| line.trim_start().starts_with("winit = {"))
         .expect("crates/rune/Cargo.toml must declare winit dependency");
     assert!(
-        winit_dep_line.contains(r#""wayland-csd-adwaita-notitle""#),
-        "base winit dependency must keep wayland-csd-adwaita-notitle for --no-default-features builds"
+        !winit_dep_line.contains(r#""wayland-csd-adwaita-notitle""#),
+        "base winit dependency must not pull sctk-adwaita into --no-default-features builds (host-drawn chrome)"
     );
     assert!(
         !winit_dep_line.contains(r#""wayland-csd-adwaita""#),

@@ -39,7 +39,9 @@ accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "<rev>" }
 
 Patch `winit` and `sctk-adwaita` together (Rune's `winit` calls
 `AdwaitaFrame::content_corner_radius`), and patch `accesskit_atspi_common` and `accesskit_unix`
-together on Linux so AT-SPI advertises and serves `TableCell`.
+together on Linux so AT-SPI advertises and serves `TableCell`. The frame comes with the default
+`wayland-csd-title` feature; with `default-features = false`, for hosts that draw their own
+window chrome, no `sctk-adwaita` frame is compiled.
 
 ### From a mirror or without network
 
