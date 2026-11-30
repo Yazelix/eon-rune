@@ -64,8 +64,8 @@ unsafe extern "C" {
 /// `kCTFontUIFontSystem`.
 const UI_FONT_SYSTEM: u32 = 2;
 
-/// What `begin` started; the event loop asks it for the session before it runs.
-pub(crate) struct Beside { session: Option<mpsc::Receiver<bool>> }
+/// What `begin` started, and the role it found; the event loop asks it for the session first.
+pub(crate) struct Beside { session: Option<mpsc::Receiver<bool>>, role: Option<i32> }
 
 impl Beside {
     /// Whether this process can reach the window server. Waits for the thread that asks.
@@ -75,6 +75,9 @@ impl Beside {
         TAKEN.store(true, Ordering::Release);
         found
     }
+
+    /// Whether the first window is made in `applicationWillFinishLaunching:` (`early_window`).
+    pub(crate) fn window_before_launch(&self) -> bool { early_window(self.role, std::env::var_os("RUNE_WINDOW_AFTER_LAUNCH").is_some()) }
 }
 
 /// As the event loop starts, before `NSApplication.shared`. `Err` when there is no window
@@ -82,11 +85,12 @@ impl Beside {
 /// (not an accessory app, not a tool's inactive launch). `RUNE_LAUNCH_PLAIN` keeps everything
 /// on the main thread and the role alone.
 pub(crate) fn begin(takes_activation: bool) -> Result<Beside, String> {
+    let initial = role();
     // Not a login session with a screen (ssh, a daemon): asked before anything of AppKit starts.
     if std::env::var_os("RUNE_LAUNCH_PLAIN").is_some() || !graphic_session() {
-        return if window_server_session() { Ok(Beside { session: None }) } else { Err(NO_SESSION.into()) };
+        return if window_server_session() { Ok(Beside { session: None, role: initial }) } else { Err(NO_SESSION.into()) };
     }
-    if raises(role(), takes_activation) && set_role(TASK_FOREGROUND_APPLICATION) {
+    if raises(initial, takes_activation) && set_role(TASK_FOREGROUND_APPLICATION) {
         RAISED_FROM.store(TASK_DEFAULT_APPLICATION, Ordering::Release);
     }
     let (found, session) = mpsc::channel();
@@ -103,7 +107,7 @@ pub(crate) fn begin(takes_activation: bool) -> Result<Beside, String> {
         }
     });
     if asked.is_err() {
-        return if window_server_session() { Ok(Beside { session: None }) } else { Err(NO_SESSION.into()) };
+        return if window_server_session() { Ok(Beside { session: None, role: initial }) } else { Err(NO_SESSION.into()) };
     }
     // The connection AppKit asks for once it has registered with Launch Services, 15,000 us in.
     std::thread::Builder::new().name("rune-launch-display".into()).spawn(|| {
@@ -125,7 +129,7 @@ pub(crate) fn begin(takes_activation: bool) -> Result<Beside, String> {
             if !font.is_null() { CFRelease(font); }
         }
     }).ok();
-    Ok(Beside { session: Some(session) })
+    Ok(Beside { session: Some(session), role: initial })
 }
 
 /// As the event loop starts, before `NSApplication.shared`. AppKit keeps each window's state
@@ -177,6 +181,10 @@ pub(crate) fn settle() {
         if let Some(role) = gives_back(from, active(), role()) { set_role(role); }
     }).ok();
 }
+
+/// Only a Launch Services launch (role default, a heuristic) makes its window during the launch:
+/// in an exec'd process the window server may name it front before AppKit takes that activation.
+pub(super) fn early_window(role: Option<i32>, after_launch: bool) -> bool { !after_launch && role == Some(TASK_DEFAULT_APPLICATION) }
 
 /// Whether a launching task in `role` asks for the foreground role: only an app Launch
 /// Services started that the system hasn't placed yet, and that comes to the front.
