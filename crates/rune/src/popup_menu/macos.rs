@@ -229,5 +229,8 @@ fn run_later(f: impl FnOnce() + 'static) {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "macos_tests.rs"]
 mod tests;
+}

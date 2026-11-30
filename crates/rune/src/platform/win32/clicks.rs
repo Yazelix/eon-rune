@@ -16,5 +16,8 @@ pub(crate) fn take_click(clicks: &mut VecDeque<Click>, down: bool) -> Option<(f3
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "clicks_tests.rs"]
 mod tests;
+}

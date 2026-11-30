@@ -16,4 +16,7 @@ pub(crate) mod touch_ui;
 pub(super) mod visibility;
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 mod selection_extend_tests;
+}

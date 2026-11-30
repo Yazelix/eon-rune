@@ -728,5 +728,8 @@ unsafe fn receive(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "drop_tests.rs"]
 mod tests;
+}

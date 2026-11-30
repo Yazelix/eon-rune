@@ -195,6 +195,8 @@ pub(crate) fn step(state: &mut State, event: Event) -> Effects<Effect> {
 }
 
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -293,4 +295,5 @@ mod tests {
         assert_eq!(st, State::Idle);
         assert!(effs.is_empty());
     }
+}
 }

@@ -236,5 +236,8 @@ impl Host {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "show_tests.rs"]
 mod tests;
+}

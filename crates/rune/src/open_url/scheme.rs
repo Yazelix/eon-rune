@@ -258,5 +258,8 @@ fn register(_: String, reply: Reply) {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "scheme_tests.rs"]
 mod tests;
+}

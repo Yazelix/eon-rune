@@ -107,5 +107,8 @@ mod native {
 pub(crate) use native::{At, has_window_menu, show_window_menu};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "window_menu_tests.rs"]
 mod tests;
+}

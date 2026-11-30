@@ -59,6 +59,8 @@ pub(crate) fn step_resize(rt: &mut RuntimeCore, from: &mut (f32, f32), (dw, dh):
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
@@ -110,4 +112,5 @@ mod tests {
         if gesture == "scroll" { swipe(&mut out, &e, 0.0, Pos::Rel(0.0, 0.0)); } else { resize(&mut out, &e, 0.0); }
         println!("a {gesture} with a 601 s dur pushed {} events", out.len());
     }
+}
 }

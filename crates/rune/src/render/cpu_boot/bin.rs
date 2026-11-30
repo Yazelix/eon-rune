@@ -11,8 +11,11 @@ use crate::render::layers::is_scissor_clip;
 use crate::render::{Instance, Kind, NO_CLIP, corner_extent};
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "bin_tests.rs"]
 mod tests;
+}
 
 pub(super) const TILE_W: u32 = 64;
 /// `Bins::within` for an instance that draws straight into the window.

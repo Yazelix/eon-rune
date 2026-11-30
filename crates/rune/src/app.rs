@@ -324,4 +324,7 @@ impl<S: 'static> App<S> {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod tests;
+}

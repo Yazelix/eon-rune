@@ -643,5 +643,8 @@ pub(in crate::window) fn apply_initial_position_attrs(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "placement_tests.rs"]
 mod tests;
+}

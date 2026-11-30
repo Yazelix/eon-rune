@@ -630,5 +630,8 @@ fn cull_runs(instances: &[Instance], units: &Units, rects: &[[i32; 4]], always: 
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "damaged_tests.rs"]
 mod tests;
+}

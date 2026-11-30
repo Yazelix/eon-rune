@@ -322,5 +322,8 @@ impl WebDrawMode {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "draw_mode_tests.rs"]
 mod tests;
+}

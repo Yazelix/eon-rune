@@ -183,5 +183,8 @@ pub(crate) use wire::sync_display;
 pub(crate) use wire::sync_connection;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "teardown_tests.rs"]
 mod tests;
+}

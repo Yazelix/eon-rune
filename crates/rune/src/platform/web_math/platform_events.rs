@@ -196,5 +196,8 @@ pub(crate) fn apply_init(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "platform_events_tests.rs"]
 mod tests;
+}

@@ -261,17 +261,29 @@ pub(crate) fn note_selected_row(v: &mut crate::el::virtual_list::VirtualList, el
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "virtual_rows_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { layout =>
 #[cfg(test)]
 #[path = "virtual_rows_append_tests.rs"]
 mod append_tests;
+}
 
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "virtual_rows_overscan_tests.rs"]
 mod overscan_tests;
+}
 
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "virtual_rows_reveal_tests.rs"]
 mod reveal_tests;
+}

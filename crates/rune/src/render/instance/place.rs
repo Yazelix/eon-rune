@@ -146,5 +146,8 @@ fn nudge(v: &mut f32, d: f32) {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "place_tests.rs"]
 mod tests;
+}

@@ -390,5 +390,8 @@ impl Drop for StageGuard {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 #[path = "stage_tests.rs"]
 mod tests;
+}

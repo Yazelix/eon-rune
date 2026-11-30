@@ -351,5 +351,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "autoscroll_tests.rs"]
 mod tests;
+}

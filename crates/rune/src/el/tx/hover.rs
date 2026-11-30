@@ -121,5 +121,8 @@ impl Tx {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "hover_tests.rs"]
 mod tests;
+}

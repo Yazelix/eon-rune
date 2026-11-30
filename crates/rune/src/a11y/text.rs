@@ -14,7 +14,10 @@ use crate::text::TextFlow;
 mod long_field;
 mod runs;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod tests;
+}
 
 pub(super) use runs::{Line, byte_at, lines};
 

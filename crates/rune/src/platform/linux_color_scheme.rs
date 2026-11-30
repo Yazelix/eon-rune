@@ -201,5 +201,8 @@ pub(crate) fn read_color_scheme_fallback() -> Option<bool> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "linux_color_scheme_tests.rs"]
 mod tests;
+}

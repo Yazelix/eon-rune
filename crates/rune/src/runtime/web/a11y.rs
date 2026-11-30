@@ -322,17 +322,32 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "a11y_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { core =>
 #[cfg(test)]
 #[path = "a11y/mirror_tests.rs"]
 mod mirror_tests;
+}
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "a11y/link_tests.rs"]
 mod link_tests;
+}
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "a11y/role_none_tests.rs"]
 mod role_none_tests;
+}
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "a11y/text_transform_tests.rs"]
 mod text_transform_tests;
+}

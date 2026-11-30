@@ -392,5 +392,8 @@ impl<S: 'static> EmbedSurface for PageDraw<'_, S> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "surface_tests.rs"]
 mod tests;
+}

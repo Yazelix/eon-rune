@@ -277,5 +277,8 @@ unsafe extern "system" fn subclass(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "touch_input_tests.rs"]
 mod tests;
+}

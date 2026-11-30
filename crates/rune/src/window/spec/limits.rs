@@ -84,5 +84,8 @@ pub(crate) fn plan_size_limit_ops(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "limits_tests.rs"]
 mod tests;
+}

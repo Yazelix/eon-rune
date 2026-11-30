@@ -328,5 +328,8 @@ impl OverlayCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "layer_configure_tests.rs"]
 mod tests;
+}

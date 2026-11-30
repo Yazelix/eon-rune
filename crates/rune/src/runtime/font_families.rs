@@ -91,5 +91,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "font_families_tests.rs"]
 mod tests;
+}

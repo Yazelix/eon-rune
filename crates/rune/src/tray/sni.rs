@@ -279,6 +279,8 @@ impl Drop for Native {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use zbus::zvariant::Type;
@@ -452,4 +454,5 @@ mod tests {
         assert!(tx.is_closed(), "remove_all must close live SNI channels so D-Bus disconnects at once");
         assert!(rx.is_closed());
     }
+}
 }

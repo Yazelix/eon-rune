@@ -512,5 +512,8 @@ impl OverlayCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "pointer_inject_tests.rs"]
 mod tests;
+}

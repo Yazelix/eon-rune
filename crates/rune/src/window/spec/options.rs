@@ -749,5 +749,8 @@ impl ConfiguredWindowOptions {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "options_tests.rs"]
 mod tests;
+}

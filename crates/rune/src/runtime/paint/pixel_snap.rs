@@ -593,6 +593,8 @@ fn centred(parent: Rest, (a, b): (usize, usize), (ra, rb): (f32, f32), slack: f3
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 mod layer_tests {
     use super::*;
 
@@ -647,4 +649,5 @@ mod layer_tests {
         for f in 0..KEEP { g.begin_frame(4.0 / 60.0 + f as f64 / 60.0, size); }
         assert!(g.glides.is_empty() && g.gliding == 0);
     }
+}
 }

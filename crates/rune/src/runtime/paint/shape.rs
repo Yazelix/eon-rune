@@ -226,5 +226,8 @@ fn push_triangles(
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "shape_tests.rs"]
 mod tests;
+}

@@ -732,5 +732,8 @@ mod wayland {
 pub(crate) use wayland::{OutputWatch, query};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "output_tests.rs"]
 mod tests;
+}

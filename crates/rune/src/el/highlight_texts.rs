@@ -59,5 +59,8 @@ impl El {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "highlight_texts_tests.rs"]
 mod tests;
+}

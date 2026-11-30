@@ -480,4 +480,7 @@ impl VirtualItemsState {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 mod tests;
+}

@@ -558,5 +558,8 @@ mod native {
 pub(crate) use native::XwaylandSurface;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "xwayland_tests.rs"]
 mod tests;
+}

@@ -447,6 +447,9 @@ pub fn is_glyph(i: &Instance) -> bool {
     i.kind() == Some(Kind::Glyph)
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "compose_tests.rs"]
 mod tests;
+}

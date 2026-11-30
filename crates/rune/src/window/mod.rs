@@ -220,8 +220,17 @@ pub(crate) use wake::AnyHost;
 pub(crate) use wake::WakeEvent;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod dispatch_env_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod gpu_surface_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod tests;
+}

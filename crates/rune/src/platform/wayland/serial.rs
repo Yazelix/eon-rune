@@ -880,5 +880,8 @@ pub(crate) mod wire {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "serial_tests.rs"]
 mod tests;
+}

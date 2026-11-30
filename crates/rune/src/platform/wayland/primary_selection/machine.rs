@@ -569,5 +569,8 @@ pub(crate) fn step(state: &mut State, event: Event) -> Vec<Effect> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "machine_tests.rs"]
 mod tests;
+}

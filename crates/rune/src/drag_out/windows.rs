@@ -365,6 +365,8 @@ impl IDropSource_Impl for Source_Impl {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use windows::Win32::System::Com::DATADIR_GET;
@@ -465,4 +467,5 @@ mod tests {
         // SAFETY: `shdi.hbmpDragImage` was created by `CreateDIBSection` above and is not handed to the shell.
         unsafe { windows_sys::Win32::Graphics::Gdi::DeleteObject(shdi.hbmpDragImage.0); }
     }
+}
 }

@@ -17,5 +17,8 @@ mod wire;
 pub(crate) use wire::{DropTarget, begin_drag, has_active_drag, install, shutdown, take};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "drop/tests.rs"]
 mod tests;
+}

@@ -781,7 +781,10 @@ pub(crate) fn file_input(core: &mut crate::runtime::RuntimeCore, step: &FileStep
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 include!("tooling/parser_tests.rs");
+}
 
 pub(crate) mod headless_run;
 pub(crate) mod interaction;
@@ -793,18 +796,33 @@ pub(crate) mod virtual_desktop;
 #[cfg(test)]
 pub(crate) mod test_alloc;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "tooling/args_tests.rs"]
 mod args_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "tooling/window_tests.rs"]
 mod window_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "tooling/tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "tooling/tree_at_drag_tests.rs"]
 mod tree_at_drag_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "tooling/strip_tests.rs"]
 mod strip_tests;
+}

@@ -330,5 +330,8 @@ impl XMotion {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "mode_tests.rs"]
 mod tests;
+}

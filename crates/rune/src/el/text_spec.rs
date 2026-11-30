@@ -765,5 +765,8 @@ impl crate::El {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "text_spec_tests.rs"]
 mod tests;
+}

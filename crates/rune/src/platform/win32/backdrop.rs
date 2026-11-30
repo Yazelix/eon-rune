@@ -275,5 +275,8 @@ impl BackdropTracker {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "backdrop_tests.rs"]
 mod tests;
+}

@@ -337,5 +337,8 @@ impl OverlayCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "after_hidden_tests.rs"]
 mod tests;
+}

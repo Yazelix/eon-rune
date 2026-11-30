@@ -675,21 +675,36 @@ fn wayland_interactivity(mode: keyboard::Interactivity) -> KeyboardInteractivity
 
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "layer_shell/configure_tests.rs"]
 mod configure_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/keys_tests.rs"]
 mod keys_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/output_tests.rs"]
 mod output_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/watch_tests.rs"]
 mod watch_tests;
+}

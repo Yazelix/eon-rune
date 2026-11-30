@@ -697,21 +697,36 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "touch_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "touch_pinch_tests.rs"]
 mod pinch_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "touch_multi_tests.rs"]
 mod multi_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "touch_controls_tests.rs"]
 mod controls_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "touch_drag_axis_tests.rs"]
 mod drag_axis_tests;
+}

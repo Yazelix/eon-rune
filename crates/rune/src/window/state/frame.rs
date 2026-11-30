@@ -219,5 +219,8 @@ pub(crate) fn scale_change_size(size: (u32, u32), from: f64, to: f64, maximized:
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "frame_tests.rs"]
 mod tests;
+}

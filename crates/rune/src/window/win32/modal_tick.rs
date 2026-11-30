@@ -100,5 +100,8 @@ impl Host {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "modal_tick_tests.rs"]
 mod tests;
+}

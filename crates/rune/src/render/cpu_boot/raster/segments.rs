@@ -204,5 +204,8 @@ impl Painter<'_, '_> {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "segments_tests.rs"]
 mod tests;
+}

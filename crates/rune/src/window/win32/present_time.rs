@@ -445,5 +445,8 @@ impl DxgiPresentTracker {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "present_time_tests.rs"]
 mod tests;
+}

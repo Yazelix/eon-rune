@@ -779,5 +779,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 #[path = "touch_ui_tests.rs"]
 mod tests;
+}

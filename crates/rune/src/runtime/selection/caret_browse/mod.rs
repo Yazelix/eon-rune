@@ -657,6 +657,12 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 mod tests;
+}
+#[cfg(test)]
+test_group! { selection =>
 #[cfg(test)]
 mod virtual_tests;
+}

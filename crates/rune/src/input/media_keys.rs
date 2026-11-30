@@ -201,5 +201,8 @@ mod macos {
 pub(crate) use macos::MediaKeys;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "media_keys_tests.rs"]
 mod tests;
+}

@@ -6,10 +6,16 @@
 
 pub(crate) mod focusable;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod focusable_tests;
+}
 pub(crate) mod throttle;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod throttle_tests;
+}
 
 #[cfg(all(feature = "accessibility", target_os = "android"))]
 mod bridge {

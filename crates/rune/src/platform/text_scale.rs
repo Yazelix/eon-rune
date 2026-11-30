@@ -499,5 +499,8 @@ pub(crate) mod test_overrides {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "text_scale_tests.rs"]
 mod tests;
+}

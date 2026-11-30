@@ -192,6 +192,8 @@ pub(in crate::window) fn is_system_pointer(event: &WindowEvent) -> bool {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use winit::dpi::PhysicalSize;
     use winit::event::{DeviceId, MouseScrollDelta, TouchPhase};
@@ -519,4 +521,5 @@ mod tests {
         assert!(turn.lines.iter().any(|l| l.starts_with("rune-script-done")), "{:?}", turn.lines);
         assert_eq!(ups, vec![(110.0, 50.0), (50.0, 130.0)]);
     }
+}
 }

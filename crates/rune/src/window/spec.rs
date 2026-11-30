@@ -525,5 +525,8 @@ impl<S: 'static> WindowSpec<S> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "spec_tests.rs"]
 mod tests;
+}

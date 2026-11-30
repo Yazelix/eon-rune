@@ -24,12 +24,18 @@ use crate::Waker;
 #[cfg(any(target_os = "android", test))]
 mod android;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod android_tests;
+}
 mod content;
 mod html;
 mod secret;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod secret_tests;
+}
 pub(crate) mod tx;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -720,4 +726,7 @@ impl Core {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}

@@ -16,38 +16,62 @@ pub(crate) mod bridge;
 mod document;
 pub(crate) mod editor;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod editor_tests;
+}
 pub(crate) mod haptics;
 #[cfg(target_os = "android")]
 mod host;
 pub(crate) mod ime_window;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod ime_window_tests;
+}
 pub(crate) mod input;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod input_tests;
+}
 #[cfg(target_os = "android")]
 mod logcat;
 pub(crate) mod machine;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod machine_tests;
+}
 mod page;
 pub(crate) mod picker;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod picker_tests;
+}
 pub(crate) mod selection;
 #[cfg(target_os = "android")]
 mod selection_jni;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod selection_tests;
+}
 pub(crate) mod stack;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod stack_tests;
+}
 #[cfg(any(target_os = "android", test))]
 mod surface;
 pub(crate) mod touch;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod touch_tests;
+}
 
 #[cfg(target_os = "android")]
 pub(crate) use bridge::{clipboard_revision, open_url};

@@ -676,13 +676,22 @@ impl DisplayLinkCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "display_link_machine_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "display_link_urgent_tests.rs"]
 mod urgent_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "display_link_power_tests.rs"]
 mod power_tests;
+}

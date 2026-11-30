@@ -13,5 +13,8 @@ pub(crate) mod machine;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 pub(crate) mod wire;
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, target_os = "linux"))]
 mod sway_e2e_tests;
+}

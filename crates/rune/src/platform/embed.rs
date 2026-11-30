@@ -554,6 +554,8 @@ impl<S: 'static> EmbedSurface for LayerHost<S> {
     }
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -700,4 +702,5 @@ mod tests {
             "LayerHost Frame::adapter info must match Frame::device.adapter_info()",
         );
     }
+}
 }

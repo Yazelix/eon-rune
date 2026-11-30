@@ -202,5 +202,8 @@ impl<S: 'static> crate::App<S> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "keyboard_dispatch_tests.rs"]
 mod tests;
+}

@@ -45,5 +45,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "visible_tests.rs"]
 mod tests;
+}

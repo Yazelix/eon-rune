@@ -169,5 +169,8 @@ pub(crate) fn choose(event_loop: &winit::event_loop::ActiveEventLoop) -> bool {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "linux_tests.rs"]
 mod tests;
+}

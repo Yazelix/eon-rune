@@ -194,5 +194,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "rest_tests.rs"]
 mod tests;
+}

@@ -637,5 +637,8 @@ impl<S: 'static> crate::AppHandle<S> {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "loss_latch_tests.rs"]
 mod tests;
+}

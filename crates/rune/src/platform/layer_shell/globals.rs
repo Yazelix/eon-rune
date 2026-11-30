@@ -596,5 +596,8 @@ impl Drop for SharedGlobals {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "globals_tests.rs"]
 mod tests;
+}

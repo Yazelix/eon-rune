@@ -24,9 +24,15 @@ pub(crate) mod machine;
 mod present;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod entry_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod tests;
+}
 
 use frame::DragFramePhase;
 use gpu::{DragDevice, DragSeam, DragSlot, DragTargetRing, SharedDragTarget};

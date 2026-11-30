@@ -470,7 +470,7 @@ fn dedup_states_preserves_sorted_unique_and_keeps_latest_version_on_duplicates()
     assert_eq!(dupes, vec![(1, 0), (2, 7), (5, 4)]);
 }
 
-/// `cargo test -p rune --profile perf --lib memo_build_time -- --ignored --nocapture`
+/// `cargo test -p rune --profile perf --test unit_app_tests memo_build_time -- --ignored --nocapture`
 #[test]
 #[ignore]
 fn memo_build_time() {

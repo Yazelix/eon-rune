@@ -263,5 +263,8 @@ pub(in crate::window) fn opens_on_cpu(host: &crate::window::host::Host) -> bool 
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "cpu_first_tests.rs"]
 mod tests;
+}

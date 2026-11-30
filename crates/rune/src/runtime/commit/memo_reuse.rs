@@ -944,11 +944,20 @@ impl crate::memo::MemoCache {
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "../memo_reuse_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { layout =>
 #[cfg(test)]
 #[path = "../memo_reuse_live_text_tests.rs"]
 mod live_text_tests;
+}
+#[cfg(test)]
+test_group! { layout =>
 #[cfg(test)]
 #[path = "../memo_reuse_scaling_tests.rs"]
 mod scaling_tests;
+}

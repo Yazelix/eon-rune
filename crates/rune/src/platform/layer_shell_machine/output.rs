@@ -103,5 +103,8 @@ impl SurfaceOutput {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "output_tests.rs"]
 mod tests;
+}

@@ -533,5 +533,8 @@ impl LayeredSeam for RealLayeredSeam {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "layered_tests.rs"]
 mod tests;
+}

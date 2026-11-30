@@ -111,8 +111,11 @@ mod presence;
 use presence::{Presence, Release};
 mod requests;
 use requests::{KeyRequest, Requests, Visibility};
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod retire_tests;
+}
 #[cfg(not(target_arch = "wasm32"))]
 use crate::window::retire::Retire;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1447,48 +1450,81 @@ impl OverlayCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "overlay/availability_tests.rs"]
 mod availability_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/rest_tests.rs"]
 mod rest_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/state_walk_tests.rs"]
 mod state_walk_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, target_os = "macos"))]
 #[path = "overlay/lost_release_tests.rs"]
 mod lost_release_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/drag_out_tests.rs"]
 mod drag_out_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/fade_tests.rs"]
 mod fade_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/handle_tests.rs"]
 mod handle_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/occlusion_tests.rs"]
 mod occlusion_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/reveal_tests.rs"]
 mod reveal_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "overlay/wake_tests.rs"]
 mod wake_tests;
+}
 
 /// A Windows overlay's alpha (255 opaque) at `now`, fading out linearly over `length` until `end`.
 #[cfg(any(target_os = "windows", test))]

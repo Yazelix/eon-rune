@@ -797,8 +797,14 @@ fn wait_realtime_tick(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "headless/await_key_tests.rs"]
 mod await_key_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "headless/realtime_tests.rs"]
 mod realtime_tests;
+}

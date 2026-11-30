@@ -8,8 +8,11 @@ use objc2_app_kit::{
 use crate::{Haptic, HapticOutcome, ImpactStrength};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "haptics_tests.rs"]
 mod tests;
+}
 
 /// Small seam over `NSHapticFeedbackPerformer` so unit tests verify pattern mapping,
 /// `PerformanceTime::Now`, silent notification no-ops and visible-vs-covered dispatch without

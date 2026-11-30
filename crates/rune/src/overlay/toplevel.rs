@@ -67,5 +67,8 @@ pub(super) fn toplevel_capabilities(input: OverlayInput) -> crate::OverlayCapabi
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "toplevel_tests.rs"]
 mod tests;
+}

@@ -255,5 +255,8 @@ pub(crate) fn begin_token_request(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "activation_tests.rs"]
 mod tests;
+}

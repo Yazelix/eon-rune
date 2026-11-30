@@ -114,6 +114,8 @@ impl FileDrop {
 pub(super) const DROP_SAMPLE: Duration = Duration::from_millis(16);
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -200,4 +202,5 @@ mod tests {
         rt.frame(1.0 / 60.0);
         assert!(rt.state.hovers.last().is_some_and(|&(on, at)| !on && at.is_some()), "leave must stamp input_time");
     }
+}
 }

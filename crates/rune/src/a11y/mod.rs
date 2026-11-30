@@ -13,35 +13,71 @@ use crate::runtime::Runtime;
 
 pub(crate) mod actions;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod actions_tests;
+}
 pub(crate) mod android;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod aria_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod auto_complete_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod current_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod custom_actions_tests;
+}
 pub(crate) mod dump;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod dump_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod help_name_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod macos_tests;
+}
 pub(crate) mod node;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod role_description_tests;
+}
 pub(crate) mod roles;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod tests_support;
+}
 mod text;
 pub(crate) mod tree;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod tree_tests;
+}
 
 #[cfg(all(feature = "accessibility", target_os = "macos"))]
 mod macos;

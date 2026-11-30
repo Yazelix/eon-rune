@@ -216,5 +216,8 @@ impl State {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "dead_key_tests.rs"]
 mod tests;
+}

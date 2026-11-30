@@ -150,5 +150,8 @@ pub(crate) fn restore_frame(window: &winit::window::Window) -> Option<((i32, i32
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "placement_tests.rs"]
 mod tests;
+}

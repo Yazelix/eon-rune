@@ -162,5 +162,8 @@ pub(crate) fn step(state: &mut FrameHoldState, event: FrameHoldEvent) -> Effects
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "hold_tests.rs"]
 mod tests;
+}

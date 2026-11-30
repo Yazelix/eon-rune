@@ -66,5 +66,8 @@ impl Tx {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "rects_tests.rs"]
 mod tests;
+}

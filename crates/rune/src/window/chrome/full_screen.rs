@@ -12,8 +12,11 @@
 use crate::machine::Effects;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "full_screen_tests.rs"]
 mod tests;
+}
 
 /// Full-screen transition phase of a macOS window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

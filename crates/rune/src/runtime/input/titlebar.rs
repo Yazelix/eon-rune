@@ -747,14 +747,26 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "titlebar_press_tests.rs"]
 mod press_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "titlebar_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "titlebar_window_menu_tests.rs"]
 mod window_menu_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "titlebar_zoom_tests.rs"]
 mod zoom_tests;
+}
