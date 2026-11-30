@@ -247,6 +247,14 @@ pub(crate) struct A11yMore {
     pub list_start: Option<u64>,
     /// Test selector identifier (`El::test_id`).
     pub test_id: Option<String>,
+    /// `El::a11y_clip`.
+    pub clip: bool,
+    /// `El::a11y_scroll_y`.
+    pub scroll_y: Option<[f64; 3]>,
+    /// `El::a11y_selected`.
+    pub selected: Option<bool>,
+    /// `El::a11y_expanded`.
+    pub expanded: Option<bool>,
 }
 
 /// Accessibility state beyond role and label (`El::level`, `El::expanded`, `El::secure`, and
@@ -660,6 +668,32 @@ impl El {
             return self;
         }
         self.cold_mut().a11y.more().owns = Some(key);
+        self
+    }
+    /// Use this element's presented box as a native AccessKit viewport. Descendants outside
+    /// the box keep their identity and actions with no bounds. Paint and input are unaffected.
+    pub fn a11y_clip(mut self) -> Self {
+        self.cold_mut().a11y.more().clip = true;
+        self
+    }
+    /// Report a caller-owned vertical scroll offset and range in points to native AccessKit.
+    /// Non-finite values and inverted ranges are omitted. A Rune scroller reports its own
+    /// state. This builder adds no scrolling, transforms or actions.
+    pub fn a11y_scroll_y(mut self, offset: f64, min: f64, max: f64) -> Self {
+        let values = [offset, min, max];
+        self.cold_mut().a11y.more().scroll_y = (values.into_iter().all(f64::is_finite) && min <= max).then_some(values);
+        self
+    }
+    /// Report a selectable item's state to native AccessKit, overriding focus-group selection.
+    /// Non-selectable roles, such as `"button"`, ignore this setting.
+    pub fn a11y_selected(mut self, selected: bool) -> Self {
+        self.cold_mut().a11y.more().selected = Some(selected);
+        self
+    }
+    /// Report expansion to native AccessKit without adding Expand or Collapse actions.
+    /// The interactive [`Self::expanded`] takes precedence when both are supplied.
+    pub fn a11y_expanded(mut self, expanded: bool) -> Self {
+        self.cold_mut().a11y.more().expanded = Some(expanded);
         self
     }
     /// Leave this element and everything inside it out of the accessibility tree: decoration,

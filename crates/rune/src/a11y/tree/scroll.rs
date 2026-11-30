@@ -65,7 +65,8 @@ impl RuntimeCore {
             let w = self.a11y_walk_at(i);
             let d = self.paint.drawn[i];
             let origin = [d[0] + w.shift[0], d[1] + w.shift[1]];
-            let new_bounds = rect(d, w.shift);
+            // Clipped by an `El::a11y_clip` viewport: none when it lies wholly outside.
+            let new_bounds = w.clip_bounds(rect(d, w.shift), w.shift);
             let nid = self.tree.nodes[i].id;
             let id = element_id(nid);
             let lbox = lines_box_id(nid);
@@ -73,10 +74,10 @@ impl RuntimeCore {
                 let tree = self.host.a11y_mut()?;
                 let Some(old) = tree.sent.get_mut(&id.0) else { continue };
                 let has_text = old.node.children().iter().any(|&c| split_id(c).1 != 0 && c != lbox);
-                let bounds_same = old.node.bounds() == Some(new_bounds);
+                let bounds_same = old.node.bounds() == new_bounds;
                 if !has_text {
                     if !bounds_same {
-                        old.node.set_bounds(new_bounds);
+                        match new_bounds { Some(b) => old.node.set_bounds(b), None => old.node.clear_bounds() }
                         old.print = old.print.wrapping_add(1);
                         changed.push((id, old.node.clone()));
                         moved = true;
@@ -154,7 +155,7 @@ impl RuntimeCore {
         id: AkId,
         role: Role,
         w: &Walk,
-        new_bounds: Option<AkRect>,
+        new_bounds: Option<Option<AkRect>>,
         lbox: AkId,
         changed: &mut Vec<(AkId, AkNode)>,
         structure: &mut bool,
@@ -190,8 +191,8 @@ impl RuntimeCore {
         let mut parent_changed = false;
         let mut parent_print = 0u64;
         if let Some(old) = tree.sent.get_mut(&id.0) {
-            if let Some(bounds) = new_bounds && old.node.bounds() != Some(bounds) {
-                old.node.set_bounds(bounds);
+            if let Some(bounds) = new_bounds && old.node.bounds() != bounds {
+                match bounds { Some(b) => old.node.set_bounds(b), None => old.node.clear_bounds() }
                 *moved = true;
                 parent_changed = true;
             }
@@ -258,23 +259,36 @@ impl RuntimeCore {
             cur = self.tree.nodes[p].parent;
         }
         let mut w = Walk { clip_y: [0.0, self.viewport.1], ..Walk::default() };
-        for p in ancs.into_iter().rev() {
-            let pn = &self.tree.nodes[p];
-            if !self.allowed(p) || self.subtree_exiting(p) {
-                w.delegated_a11y = false;
-            } else if !pn.a11y.disabled && pn.handlers.get().is_some_and(|h| h.on_a11y_action.is_some()) {
-                w.delegated_a11y = true;
-            }
-            if pn.vis.clip.is_some() || pn.scroll.is_some() {
-                let pr = self.paint.drawn[p];
-                w.clip_y = [w.clip_y[0].max(pr[1]), w.clip_y[1].min(pr[1] + pr[3].max(0.0))];
-            }
-            if let Some(st) = self.scroll.scrolls.get(&pn.id) {
-                let [x, y] = self.content_to_window(p, [st.drawn_x, st.drawn.y()]);
-                w.shift = [w.shift[0] + x, w.shift[1] + y];
-                w.scrolled = true;
-            }
-        }
+        for p in ancs.into_iter().rev() { self.a11y_enter(p, &mut w); }
         w
+    }
+
+    pub(super) fn a11y_scroll_shift(&self, i: usize) -> Option<[f32; 2]> {
+        let st = self.scroll.scrolls.get(&self.tree.nodes[i].id)?;
+        Some(self.content_to_window(i, [st.drawn_x, st.drawn.y()]))
+    }
+
+    /// Steps a walk from parent `p` into one of its children: delegated actions, the vertical
+    /// clip, an `El::a11y_clip` viewport and a scroller's shift.
+    pub(super) fn a11y_enter(&self, p: usize, w: &mut Walk) {
+        let pn = &self.tree.nodes[p];
+        if !self.allowed(p) || self.subtree_exiting(p) {
+            w.delegated_a11y = false;
+        } else if !pn.a11y.disabled && pn.handlers.get().is_some_and(|h| h.on_a11y_action.is_some()) {
+            w.delegated_a11y = true;
+        }
+        let pr = self.paint.drawn[p];
+        if pn.vis.clip.is_some() || pn.scroll.is_some() {
+            w.clip_y = [w.clip_y[0].max(pr[1]), w.clip_y[1].min(pr[1] + pr[3].max(0.0))];
+        }
+        if pn.a11y.more.as_deref().is_some_and(|m| m.clip) {
+            let [x, y, width, height] = pr.map(f64::from);
+            let viewport = AkRect::from_origin_size((x, y), (width.max(0.0), height.max(0.0)));
+            w.clip = Some(w.clip.map_or(viewport, |r| r.intersect(viewport)));
+        }
+        if let Some([x, y]) = self.a11y_scroll_shift(p) {
+            w.shift = [w.shift[0] + x, w.shift[1] + y];
+            w.scrolled = true;
+        }
     }
 }
