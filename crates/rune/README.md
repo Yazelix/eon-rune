@@ -4098,7 +4098,9 @@ feature (`crates/rune/src/a11y/`).
 - **Free until asked**: nothing is built until an assistive client asks for a surface's tree.
   Then each turn that changed something the tree shows (a commit, a scroll, focus, the end of
   an animation) rebuilds it from the last frame and sends the nodes that changed. A turn that
-  changed none of it costs one comparison.
+  changed none of it costs one comparison. A view can use `Cx::a11y_active()` to mount elements
+  only while its native accessibility tree is active. The view rebuilds when
+  that activity changes.
 - **Defaults from what an element already is**: its role (`El::role`, ARIA's names), its label
   (`El::label`, else its text; a button, list row, tab or tree row takes the text inside it),
   its key as the automation id (UIA `AutomationId`, `AXIdentifier`), focus, `El::level`,
@@ -4131,7 +4133,9 @@ feature (`crates/rune/src/a11y/`).
   advertise `Action::Click` (in both AccessKit and the web mirror) and unhandled actions on
   enabled descendants bubble innermost-first to the container with the target's key (or path
   when unkeyed). Actions skip hit testing, so a test that wants the pointer's path posts
-  pointer input instead.
+  pointer input instead. For a native semantic proxy, `El::a11y_actions` replaces all default
+  AccessKit actions, including `ScrollIntoView`. It accepts only Click and Focus and routes
+  them only to an ancestor's `on_a11y_action`.
 - **Virtual lists** expose their mounted rows only; the list reports how many rows it has and
   each row its index.
 - **Web DOM mirror**: browser builds mirror landmarks, semantic containers (`menu`, `menubar`,

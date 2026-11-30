@@ -76,6 +76,8 @@ impl PrimaryPointer {
 #[derive(Clone)]
 pub(crate) struct CxCore {
     pub(super) env: Env,
+    pub(super) a11y_active: bool,
+    pub(super) a11y_read: std::cell::Cell<bool>,
     pub(super) titlebar_inset: f32,
     pub(super) chrome: crate::ChromeInsets,
     pub(super) maximized: bool,
@@ -131,6 +133,7 @@ impl CxCore {
         self.time_scale = other.time_scale;
         self.zoom = other.zoom;
         self.defaults = other.defaults;
+        self.a11y_read.set(self.a11y_read.get() || other.a11y_read.get());
         self.caret_read.set(self.caret_read.get() || other.caret_read.get());
         self.wm_state_read.set(self.wm_state_read.get() || other.wm_state_read.get());
         self.primary_pointer_read.set(self.primary_pointer_read.get() || other.primary_pointer_read.get());
@@ -280,6 +283,13 @@ impl<S> Cx<S> {
 
     #[inline(always)]
     pub fn env(&self) -> Env { self.core.env() }
+    /// The native accessibility adapter has activated this surface's tree. Read this before
+    /// building accessibility-only elements, and include it in the version of any memo that
+    /// depends on it. The view runs again when the active state changes.
+    pub fn a11y_active(&self) -> bool {
+        self.core.a11y_read.set(true);
+        self.core.a11y_active
+    }
     #[inline(always)]
     pub fn system_dark(&self) -> bool { self.core.system_dark() }
     /// Points from the window's leading edge to the trailing edge of the macOS traffic lights

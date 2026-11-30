@@ -987,12 +987,14 @@ fn read_only_selection_and_expansion_have_explicit_false_without_actions() {
             .child(control("pane", "button").a11y_expanded(state.1))
             .child(control("other-pane", "button").a11y_expanded(!state.1))
             .child(control("unset-pane", "button"))
+            .child(control("filter", "button").a11y_selected(state.0))
             .child(control("interactive", "button").expanded(true).a11y_expanded(false))
     }
     let (mut rt, mirror) = mount_a11y((true, true), view, (150.0, 150.0));
     for (key, selected, expanded) in [
         ("tab", Some(true), None), ("other", Some(false), None), ("unset-tab", None, None),
         ("pane", None, Some(true)), ("other-pane", None, Some(false)), ("unset-pane", None, None),
+        ("filter", Some(true), None),
     ] {
         let (_, node) = mirror.by_key(key).unwrap();
         assert_eq!((node.is_selected(), node.is_expanded()), (selected, expanded), "{key}");
@@ -1010,5 +1012,107 @@ fn read_only_selection_and_expansion_have_explicit_false_without_actions() {
         let delta = rt.a11y_update().unwrap();
         let node = &delta.nodes.iter().find(|(key, _)| *key == id).unwrap().1;
         assert_eq!(if selection_only { node.is_selected() } else { node.is_expanded() }, Some(false));
+        if selection_only {
+            assert!(delta.nodes.iter().any(|(_, n)| n.author_id() == Some("filter") && n.is_selected() == Some(false)));
+        }
     }
+}
+
+#[test]
+fn proxy_a11y_follows_link_activation_and_surface_lifetime() {
+    let mut rt = Runtime::new((), |_, cx| {
+        let root = col().size(200.0, 120.0);
+        if cx.a11y_active() {
+            root.child(el().key("proxy").role("button").label("Proxy").size(40.0, 20.0))
+        } else {
+            root
+        }
+    }, (200.0, 120.0), Env::new(true, 1.0));
+    let mut first = AccessibilityLink::new();
+    rt.frame(0.0);
+    assert!(rt.find("proxy").is_none());
+    assert!(first.service(&mut rt, "Window").is_none());
+
+    first.activate();
+    assert!(first.receive_core(rt.core_mut(), "Window"), "warm activation must request a frame");
+    assert!(rt.stale(), "activation leaves the view dirty until it draws");
+    assert!(!first.receive_core(rt.core_mut(), "Window"), "an undrawn surface must go idle");
+    assert!(first.service(&mut rt, "Window").is_none(), "the old view is not an initial tree");
+    rt.frame(0.0);
+    let first_tree = first.service(&mut rt, "Window").expect("first active tree");
+    assert!(first_tree.tree.is_some());
+    assert!(first_tree.nodes.iter().any(|(_, n)| n.author_id() == Some("proxy")));
+    rt.invalidate();
+    rt.frame(0.0);
+    assert!(rt.find("proxy").is_some(), "an active link stays active");
+
+    accesskit::DeactivationHandler::deactivate_accessibility(&mut super::Deactivation(first.shared.clone()));
+    assert!(first.receive_core(rt.core_mut(), "Window"), "disable must unmount the view");
+    assert!(!first.receive_core(rt.core_mut(), "Window"), "an undrawn surface must go idle after disable");
+    rt.frame(0.0);
+    assert!(rt.find("proxy").is_none());
+    assert!(first.service(&mut rt, "Window").is_none());
+
+    first.activate();
+    first.service(&mut rt, "Window");
+    rt.frame(0.0);
+    assert!(first.service(&mut rt, "Window").unwrap().tree.is_some());
+    drop(first);
+    let mut next = AccessibilityLink::new();
+    assert!(next.service(&mut rt, "Window").is_none());
+    rt.frame(0.0);
+    assert!(rt.find("proxy").is_none(), "a reopened surface has a new link");
+}
+
+#[test]
+fn proxy_a11y_focus_modal_and_bounds_follow_incremental_updates() {
+    fn view(phase: &u8, _: &mut Cx<u8>) -> El {
+        let copy = el().role("button").key("copy").label("Copy").size(60.0, 20.0)
+            .a11y_actions(&[Action::Click]);
+        let dialog = col().role("dialog").key("inbox").label("Inbox").a11y_modal()
+            .on_a11y_action(|_: &mut u8, _, _, _| true)
+            .child(if matches!(*phase, 0 | 3) { copy.a11y_focused() } else { copy.a11y_omit_bounds() })
+            .child(if *phase == 1 {
+                el().key("next").label("Next").role("button").size(60.0, 20.0).a11y_focused()
+            } else {
+                el()
+            });
+        col().child(el().key("native").role("button").label("Native").focusable(true).size(60.0, 20.0))
+            .child(dialog)
+            .children((*phase == 3).then(|| col().key("sheet").role("dialog").modal_trap()
+                .child(el().key("confirm").label("Confirm").role("button").size(60.0, 20.0).focusable(true))))
+    }
+    let (mut rt, mut mirror) = mount_a11y(0, view, (200.0, 120.0));
+    let (copy, n) = mirror.by_key("copy").unwrap();
+    assert!(n.bounds().is_some());
+    assert!(mirror.by_key("inbox").unwrap().1.is_modal());
+    assert_eq!(rt.accessibility_tree().focus, copy);
+
+    rt.update(|phase, tx| {
+        *phase = 1;
+        tx.focus("native", false);
+    });
+    rt.frame(0.0);
+    let delta = rt.a11y_update().unwrap();
+    let focus = delta.focus;
+    mirror.apply(delta);
+    let (same_copy, n) = mirror.by_key("copy").unwrap();
+    assert_eq!(same_copy, copy);
+    assert_eq!(n.bounds(), None);
+    assert!(n.supports_action(Action::Click));
+    assert_eq!(focus, mirror.by_key("next").unwrap().0);
+    assert_eq!(rt.accessibility_tree().focus, focus);
+    assert_eq!(rt.presented_focus_key(), Some("native"));
+
+    rt.update(|phase, _| *phase = 2);
+    rt.frame(0.0);
+    assert_eq!(rt.a11y_update().unwrap().focus, mirror.by_key("native").unwrap().0);
+
+    rt.update(|phase, _| *phase = 3);
+    rt.frame(0.0);
+    let delta = rt.a11y_update().unwrap();
+    let focus = delta.focus;
+    mirror.apply(delta);
+    assert!(mirror.by_key("copy").is_none());
+    assert_eq!(focus, mirror.by_key("confirm").unwrap().0);
 }

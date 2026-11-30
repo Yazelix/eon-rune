@@ -56,6 +56,8 @@ impl Host {
         if self.poll_gpu_loss() {
             return Err(self.terminal_loss.reason().unwrap_or_else(|| "the GPU device was lost".into()));
         }
+        // A new surface must build its first view without the previous adapter's tree.
+        self.app.rt_mut().a11y_deactivate();
         // A released window reopens at the height its content reached while it was gone.
         crate::marks::mark("window.create");
         let built = self.shown && self.build_for_show();

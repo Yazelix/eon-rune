@@ -100,7 +100,7 @@ impl RuntimeCore {
     pub(in crate::runtime) fn commit_kind(&self, tx: &Tx) -> CommitKind {
         let unchanged = self.commit.state_unchanged && !tx.commit.lands() && !self.commit.reuse.read_moved
             && self.commit.reuse.scale == self.env.scale && self.commit.reuse.srgb == Some(self.paint.srgb_blend())
-            && !self.tree.has_playground && !self.patch_pending()
+            && !self.a11y_view_changed() && !self.tree.has_playground && !self.patch_pending()
             // Exiting nodes left the layout tree.
             && self.commit.layout.live_count() == self.tree.nodes.len();
         if !unchanged { return CommitKind::Rebuild; }

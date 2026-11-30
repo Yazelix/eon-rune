@@ -218,6 +218,28 @@ fn a_covered_window_with_a11y_builds_once_on_first_activation() {
     assert!(!clean_link.receive_core(clean.core_mut(), "Chat"), "clean first activation needs no rebuild");
     covered_step(&mut clean);
     assert_eq!(BUILDS.get() - clean_builds, 0, "clean first activation does zero builds");
+
+    let mut gated = Runtime::new((), |_, cx| {
+        BUILDS.set(BUILDS.get() + 1);
+        el().children(cx.a11y_active().then(|| text("Proxy").key("proxy")))
+    }, (200.0, 50.0), Env::new(true, 1.0));
+    gated.frame(0.0);
+    gated.set_live_visible(false);
+    let gated_builds = BUILDS.get();
+    let mut link = crate::AccessibilityLink::new();
+    link.activate();
+    assert!(link.receive_core(gated.core_mut(), "Chat"));
+    covered_step(&mut gated);
+    let initial = link.service(&mut gated, "Chat").expect("warm activation publishes while covered");
+    assert!(initial.nodes.iter().any(|(_, n)| n.author_id() == Some("proxy")));
+    covered_step(&mut gated);
+    assert_eq!(BUILDS.get() - gated_builds, 1, "warm activation builds once");
+
+    gated.a11y_deactivate();
+    covered_step(&mut gated);
+    assert!(gated.find("proxy").is_none(), "disable unmounts while covered");
+    covered_step(&mut gated);
+    assert_eq!(BUILDS.get() - gated_builds, 2, "disable builds once");
 }
 
 /// An assistive client's own action on a covered window still builds once and updates the tree,

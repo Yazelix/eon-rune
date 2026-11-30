@@ -1,0 +1,1 @@
+- Views can build semantic elements only while the native accessibility tree is active. These elements can leave out their bounds, report selection, focus and modality, and delegate Click and Focus separately from pointer and keyboard input.

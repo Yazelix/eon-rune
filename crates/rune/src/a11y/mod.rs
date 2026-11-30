@@ -130,7 +130,16 @@ pub(crate) struct Inbox {
     settings: bool,
 }
 
-/// What a client asked of the runtime's tree. The later call wins, so the two cannot disagree.
+impl Inbox {
+    fn activate(&mut self) {
+        self.asked = match self.asked {
+            Asked::Deactivate | Asked::Reactivate => Asked::Reactivate,
+            Asked::Nothing | Asked::Activate => Asked::Activate,
+        };
+    }
+}
+
+/// What a client asked of the runtime's tree in this turn.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(not(all(feature = "accessibility", target_os = "linux")), allow(dead_code))]
 enum Asked {
@@ -138,6 +147,8 @@ enum Asked {
     Nothing,
     Activate,
     Deactivate,
+    /// A new activation followed a disable. The old client's pending actions still expire.
+    Reactivate,
 }
 
 /// The queue between the adapter's handlers (any thread) and the host's thread.
@@ -158,7 +169,7 @@ impl ActivationHandler for Activation {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
         // The host's thread builds the tree on the wake; the adapter answers with a
         // placeholder until then.
-        self.0.push(|i| i.asked = Asked::Activate);
+        self.0.push(Inbox::activate);
         None
     }
 }
@@ -174,7 +185,10 @@ impl ActionHandler for Actions {
 struct Deactivation(Arc<Shared>);
 impl DeactivationHandler for Deactivation {
     fn deactivate_accessibility(&mut self) {
-        self.0.push(|i| i.asked = Asked::Deactivate);
+        self.0.push(|i| {
+            i.asked = Asked::Deactivate;
+            i.actions.clear();
+        });
     }
 }
 
@@ -202,7 +216,7 @@ impl AccessibilityLink {
     }
 
     /// What an assistive client's first request does: the next update holds the whole tree.
-    pub fn activate(&self) { self.shared.push(|i| i.asked = Asked::Activate); }
+    pub fn activate(&self) { self.shared.push(Inbox::activate); }
 
     /// Runs what the link heard on `rt`, then returns the tree's changes for the adapter, as a
     /// host's turn does. `name` names the root when the runtime has no window title.
@@ -232,8 +246,10 @@ impl AccessibilityLink {
     }
 
     pub(super) fn receive(&mut self, rt: &mut crate::runtime::RuntimeCore, name: &str) -> bool {
-        self.adopt(rt);
         let inbox = self.take();
+        let view_was_current = (!self.adopted || inbox.asked != Asked::Nothing)
+            && !rt.a11y_view_changed();
+        self.adopt(rt);
         let mut queued = false;
         if inbox.settings {
             let was_dirty = rt.commit.dirty;
@@ -246,7 +262,8 @@ impl AccessibilityLink {
             queued |= !was_dirty && rt.commit.dirty;
         }
         match inbox.asked {
-            Asked::Activate => {
+            Asked::Activate | Asked::Reactivate => {
+                if inbox.asked == Asked::Reactivate { rt.clear_a11y_proxy_actions(); }
                 rt.a11y_activate(name);
                 queued |= rt.a11y_activation_build_pending();
             }
@@ -254,11 +271,13 @@ impl AccessibilityLink {
             Asked::Nothing => {}
         }
         if log() && inbox.asked != Asked::Nothing {
-            let said = if inbox.asked == Asked::Activate { "activated" } else { "deactivated" };
+            let said = if inbox.asked == Asked::Deactivate { "deactivated" } else { "activated" };
             eprintln!("rune: a11y {name:?}: {said}");
         }
+        // Hidden surfaces can keep an outdated view until shown. Wake only on the change.
+        queued |= view_was_current && rt.a11y_view_changed();
         for request in &inbox.actions {
-            let ran = rt.a11y_action(request);
+            let ran = rt.host.a11y().is_some() && rt.a11y_action(request);
             if log() { eprintln!("rune: a11y {name:?}: {:?} on {:?} {}", request.action, request.target_node, if ran { "queued" } else { "refused" }); }
             queued |= ran;
         }
@@ -341,8 +360,7 @@ impl Adapter {
     }
 
     /// Runs what the adapter heard on `rt`, then sends the tree's changes. Returns whether
-    /// actions were queued, which need a frame. `name` names the root when the runtime has no
-    /// window title.
+    /// the host needs a frame. `name` names the root when the runtime has no window title.
     pub(crate) fn service_core(&mut self, rt: &mut crate::runtime::RuntimeCore, name: &str) -> bool {
         let queued = self.receive_core(rt, name);
         self.sync_core(rt);
@@ -350,7 +368,7 @@ impl Adapter {
     }
 
     /// Runs what the adapter heard on `rt`: activation, deactivation and actions. True when
-    /// an action was queued for the next frame. Windows hosts call it from the wake, not from
+    /// the host needs a frame. Windows hosts call it from the wake, not from
     /// `about_to_wait`, where a redraw request would wait for the loop's next wake.
     pub(crate) fn receive_core(&mut self, rt: &mut crate::runtime::RuntimeCore, name: &str) -> bool {
         self.link.receive(rt, name)

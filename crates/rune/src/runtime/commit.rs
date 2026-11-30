@@ -41,6 +41,8 @@ pub(crate) struct CommitState {
     /// Why this frame committed, as [`commit_why::CommitWhy`] bits, until the frame log takes them.
     commit_why: u16,
     pub(crate) commits: u64,
+    /// Native accessibility activity as seen by a view that has read it.
+    pub(crate) a11y_view: Option<bool>,
     /// Commits whose cause was not purely `CommitWhy::VIRTUAL` (the initial commit counts).
     pub(crate) non_virtual_commits: u64,
     commit_gen: u64,
@@ -103,6 +105,7 @@ impl CommitState {
             memo_since: 0,
             apply_scratch: Default::default(),
             commits: 0,
+            a11y_view: None,
             non_virtual_commits: 0,
             commit_gen: 0,
             dirty: true,
@@ -473,6 +476,8 @@ impl Pass {
 /// type has no Scene, growth tracks, reveal tracks, draw instances, or mutable app state.
 pub(super) struct Measurement<'a> {
     pub(super) app: &'a dyn ViewDriver,
+    pub(super) a11y_active: bool,
+    pub(super) a11y_view: Option<&'a mut Option<bool>>,
     pub(super) env: Env,
     pub(super) viewport: (f32, f32),
     pub(super) content_sizing: crate::ContentSizing,

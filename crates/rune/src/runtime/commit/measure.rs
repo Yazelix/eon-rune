@@ -115,6 +115,8 @@ impl RuntimeCore {
             layout_seen: self.commit.layout_seen.rects.clone(),
             layout_reads: Vec::new(),
             commits: self.commit.commits,
+            a11y_active: self.host.a11y().is_some(),
+            a11y_view: committing.then_some(&mut self.commit.a11y_view),
             nodes: &mut self.tree.nodes,
             committing,
             spare_nodes: &mut self.tree.spare_nodes,
@@ -260,6 +262,8 @@ impl Measurement<'_> {
         let scale = self.env.scale;
         let fresh_cx = |this: &Self| cx::CxCore {
             env: this.env,
+            a11y_active: this.a11y_active,
+            a11y_read: Default::default(),
             titlebar_inset: this.titlebar_inset,
             chrome: this.chrome,
             maximized: this.maximized,
@@ -335,6 +339,9 @@ impl Measurement<'_> {
             let (memo, replayed) = memo.finish();
             drop(view_time);
             *self.memo = memo;
+            if let Some(read) = &mut self.a11y_view
+                && (read.is_some() || cx.a11y_read.get())
+            { **read = Some(cx.a11y_active); }
             self.reduced_motion = cx.reduced_motion;
             self.time_scale = cx.time_scale;
             self.zoom = cx.zoom;

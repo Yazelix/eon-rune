@@ -132,6 +132,7 @@ impl RuntimeCore {
                 m.row_count, m.column_count, m.row_index, m.column_index).hash(&mut h);
             (&m.role_description, m.multiselectable, m.required, m.has_popup, m.orientation, m.auto_complete, m.current, m.list_start).hash(&mut h);
             (m.clip, m.scroll_y.map(|v| v.map(f64::to_bits)), m.selected, m.expanded).hash(&mut h);
+            (m.actions, m.omit_bounds, m.modal, m.actions.is_some() && w.delegated_a11y).hash(&mut h);
             [m.labelled_by.as_deref(), m.described_by.as_deref()].map(|k| k.and_then(|k| self.a11y_keyed(i, k)).map(|j| self.a11y_words(j))).hash(&mut h);
             if let Some(r) = m.range { [r.value, r.min, r.max, r.step.unwrap_or(f64::NAN)].map(f64::to_bits).hash(&mut h); }
             self.a11y_active_descendant(i).map(|j| self.tree.nodes[j].id.0).hash(&mut h);
@@ -416,9 +417,10 @@ impl RuntimeCore {
         if let Some(c) = checked {
             node.set_toggled(match c { Checked::False => Toggled::False, Checked::True => Toggled::True, Checked::Mixed => Toggled::Mixed });
         }
-        if roles::selectable_item(role)
-            && let Some(selected) = more.and_then(|m| m.selected)
-                .or_else(|| (n.focus.selected || self.focus_group(i).is_some()).then_some(n.focus.selected))
+        let selectable = roles::selectable_item(role);
+        if let Some(selected) = more.and_then(|m| m.selected)
+            .filter(|_| selectable || matches!(role, Role::Button | Role::DefaultButton))
+            .or_else(|| (selectable && (n.focus.selected || self.focus_group(i).is_some())).then_some(n.focus.selected))
         { node.set_selected(selected); }
         let live = n.a11y.live.or_else(|| roles::default_live(n.role));
         match live {
@@ -431,8 +433,8 @@ impl RuntimeCore {
         }
         // Per WAI-ARIA 1.2 and Chromium Blink (`AXObject::IsModal`), only `dialog` and
         // `alertdialog` carry the modal state; popup widgets (`menu`, `listbox`, `tree`,
-        // `grid`, `treegrid`) do not.
-        if modal && matches!(role, Role::Dialog | Role::AlertDialog) { node.set_modal(); }
+        // `grid`, `treegrid`) do not. `El::a11y_modal` marks a caller-owned modal outright.
+        if (modal && matches!(role, Role::Dialog | Role::AlertDialog)) || more.is_some_and(|m| m.modal) { node.set_modal(); }
         if !enabled { node.set_disabled(); }
         // Bounds: a scroll viewport's own box sits in the space its offset moves.
         let mut shift = w.shift;
@@ -454,7 +456,29 @@ impl RuntimeCore {
             node.set_scroll_y_min(min);
             node.set_scroll_y_max(max);
         }
-        if let Some(bounds) = w.clip_bounds(rect(self.paint.drawn[i], shift), shift) { node.set_bounds(bounds); }
+        if !more.is_some_and(|m| m.omit_bounds)
+            && let Some(bounds) = w.clip_bounds(rect(self.paint.drawn[i], shift), shift)
+        { node.set_bounds(bounds); }
+        if let Some(input) = input {
+            self.a11y_input(i, input, &mut node);
+        } else if self.is_caret_browsing_node(n) {
+            node.set_read_only();
+            if !secure && let Some(sel) = self.a11y_caret_selection(i) {
+                node.set_text_selection(sel);
+            }
+        }
+        // `El::a11y_actions` replaces every default action; `El::a11y_action` custom actions stay.
+        if let Some(bits) = more.and_then(|m| m.actions) {
+            if actionable {
+                if w.delegated_a11y {
+                    for (action, enabled) in super::actions::EXPLICIT.into_iter().zip(bits) {
+                        if enabled { node.add_action(action); }
+                    }
+                }
+                Self::a11y_custom_actions(handlers, &mut node);
+            }
+            return node;
+        }
         // A disabled-but-focusable control (`El::aria_disabled`) can still take assistive focus
         // while activation actions stay gated behind `actionable`.
         if focusable && !n.inert && self.allowed(i) {
@@ -464,17 +488,7 @@ impl RuntimeCore {
         if actionable {
             if handlers.is_some_and(|h| h.on_press.is_some()) || input.is_some() || (w.delegated_a11y && roles::composite_item(role)) { node.add_action(Ak::Click); }
             if handlers.is_some_and(|h| h.on_secondary_press.is_some()) || self.has_image_menu(i) { node.add_action(Ak::ShowContextMenu); }
-            if let Some(actions) = handlers.and_then(|h| h.custom_a11y_actions.as_deref()).filter(|a| !a.is_empty()) {
-                let ids = super::actions::resolve_custom_action_ids(actions);
-                node.add_action(Ak::CustomAction);
-                node.set_custom_actions(
-                    actions
-                        .iter()
-                        .zip(ids)
-                        .map(|(a, id)| accesskit::CustomAction { id, description: a.label.clone() })
-                        .collect::<Vec<_>>(),
-                );
-            }
+            Self::a11y_custom_actions(handlers, &mut node);
             if n.a11y.expanded.is_some() && handlers.is_some_and(|h| h.on_press.is_some()) {
                 node.add_action(if n.a11y.expanded == Some(true) { Ak::Collapse } else { Ak::Expand });
             }
@@ -506,14 +520,6 @@ impl RuntimeCore {
             }
         }
         if w.scrolled && self.allowed(i) { node.add_action(Ak::ScrollIntoView); }
-        if let Some(input) = input {
-            self.a11y_input(i, input, &mut node);
-        } else if self.is_caret_browsing_node(n) {
-            node.set_read_only();
-            if !secure && let Some(sel) = self.a11y_caret_selection(i) {
-                node.set_text_selection(sel);
-            }
-        }
         node
     }
 
@@ -606,6 +612,20 @@ impl RuntimeCore {
             }
         }
         Some(A11yModalMask { included, outer_modal, ancestor })
+    }
+
+    /// The `El::a11y_action` custom actions of an actionable node.
+    fn a11y_custom_actions(handlers: Option<&crate::el::Handlers>, node: &mut AkNode) {
+        let Some(actions) = handlers.and_then(|h| h.custom_a11y_actions.as_deref()).filter(|a| !a.is_empty()) else { return };
+        let ids = super::actions::resolve_custom_action_ids(actions);
+        node.add_action(Ak::CustomAction);
+        node.set_custom_actions(
+            actions
+                .iter()
+                .zip(ids)
+                .map(|(a, id)| accesskit::CustomAction { id, description: a.label.clone() })
+                .collect::<Vec<_>>(),
+        );
     }
 
     /// Whether node `j` appears in the accessibility tree (not hidden, exiting, unmounted,
