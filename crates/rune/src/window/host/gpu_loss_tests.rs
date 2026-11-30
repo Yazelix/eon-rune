@@ -65,7 +65,8 @@ fn installing_a_reattached_gpu_attaches_and_rearms_the_window_terminal_latch() {
     let gpu = Arc::new(Gpu::try_for_display(Gpu::wgpu_instance(), wgpu::Features::empty()).expect("display wgpu device"));
     let renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
     let mut slot = None;
-    crate::window::host::create::install_gpu(&mut slot, &tl, Arc::clone(&gpu), renderer);
+    let mut device_wake = crate::window::host::gpu_loss::DeviceLossWake::new(&shared);
+    crate::window::host::create::install_gpu(&mut slot, &tl, &mut device_wake, Arc::clone(&gpu), renderer);
     assert!(slot.as_ref().is_some_and(|(installed, _)| Arc::ptr_eq(installed, &gpu)));
 
     gpu.device.destroy();

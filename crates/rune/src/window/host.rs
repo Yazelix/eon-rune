@@ -148,6 +148,8 @@ pub(in crate::window) struct Host {
     pub(in crate::window) resize_sync: crate::ResizeSync,
     /// Per-window terminal GPU-loss state (`App::gpu_loss_policy`).
     pub(in crate::window) terminal_loss: crate::render::loss_latch::TerminalLoss,
+    /// The installed device's loss signal and `Recover` wake (`Frame::device_loss`).
+    pub(in crate::window) device_wake: gpu_loss::DeviceLossWake,
     pub(in crate::window) prewarm_effects: crate::PrewarmEffects,
     pub(in crate::window) open_at_start: bool,
     /// `App::float_on_open`: each window maps at a fixed size, then takes its own limits.

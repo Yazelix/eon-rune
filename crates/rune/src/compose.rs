@@ -281,6 +281,12 @@ impl<S: 'static> Frame<'_, S> {
         self.ui.gpu_handle()
     }
 
+    /// The device loss signal on a native window's own GPU frames. Each new device has its own signal.
+    /// Overlay, web, headless, virtual-desktop and manually built frames return `None`.
+    pub fn device_loss(&self) -> Option<crate::DeviceLoss> {
+        self.ui.device_loss.clone()
+    }
+
     /// The `wgpu::Instance` that created this frame's device, when the renderer belongs to a Rune
     /// host.
     ///

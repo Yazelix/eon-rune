@@ -513,6 +513,7 @@ pub use recorder::RecorderState;
 pub use recorder::Recording;
 pub use render::ELEMENT_SHADER_PRELUDE_WGSL;
 pub use render::Gpu;
+pub use render::DeviceLoss;
 pub use render::GpuLossPolicy;
 pub use render::MAX_BACKDROP_BLURS;
 pub use render::PrewarmEffects;

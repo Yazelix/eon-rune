@@ -186,6 +186,9 @@ pub use first_use::builtin_wgsl_hash;
 pub use first_use::make_layer_blur;
 pub use first_use::make_straight_alpha;
 pub use first_use::precompiled_misses;
+pub use gpu_loss::DeviceLoss;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use gpu_loss::RecoverWake;
 pub use instance::Instance;
 pub use instance::KIND_BACKDROP_BLUR;
 pub use instance::KIND_DASHED;
@@ -455,6 +458,9 @@ pub struct Renderer {
     device_key: crate::compose::DeviceKey,
     /// Host GPU instance, adapter, and callback state attached once per renderer setup.
     gpu_host: Option<gpu_loss::GpuHost>,
+    /// The loss signal of a native window's device (`Frame::device_loss`), set where a window
+    /// installs its GPU; `None` on every other renderer.
+    pub(crate) device_loss: Option<DeviceLoss>,
     /// The device's largest 2D texture, read once: in a browser each `Device::limits` reads every
     /// limit from JavaScript (about 35 µs), which a frame's layers used to pay.
     max_texture_dim: u32,
