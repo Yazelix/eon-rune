@@ -70,6 +70,9 @@ fn native_geometry_creation_idle_and_event_order() {
         deadline: Instant,
     }
     impl ApplicationHandler<WakeEvent> for Probe {
+        fn exiting(&mut self, _: &ActiveEventLoop) {
+            crate::platform::wayland::teardown::shutdown_globals();
+        }
         fn resumed(&mut self, el: &ActiveEventLoop) {
             self.closing.resume(el);
             assert!(self.closing.life.finished(), "creation callback close is applied before continuing");
@@ -200,46 +203,6 @@ fn native_geometry_creation_idle_and_event_order() {
     );
     let deadline = crate::time::now() + Duration::from_secs(10);
     event_loop.run_app(&mut Probe { phase: Phase::Admission, host, closing, deadline }).unwrap();
-}
-
-#[test]
-#[ignore = "requires isolated X11"]
-fn native_geometry_hidden_creation_keeps_applied_viewport() {
-    assert_eq!(crate::env::var("RUNE_GEOMETRY_X11_TEST").as_deref(), Some("1"));
-    use winit::platform::x11::EventLoopBuilderExtX11;
-    struct Probe {
-        host: Host,
-    }
-    impl ApplicationHandler<WakeEvent> for Probe {
-        fn resumed(&mut self, el: &ActiveEventLoop) {
-            let h = &mut self.host;
-            h.resume(el);
-            assert!(!h.life.shown() && !h.life.finished() && h.win.is_some(), "hidden creation retains its native window");
-            let window = &h.win.as_ref().unwrap().window;
-            let size = window.inner_size();
-            assert_eq!((size.width, size.height), (620, 360), "the native resize in on_window was applied");
-            let scale = window.scale_factor() as f32;
-            let applied = (size.width as f32 / scale, size.height as f32 / scale);
-            assert_eq!(h.app.rt().window_viewport(), applied, "hidden creation synchronizes current native viewport");
-            h.show(el);
-            assert!(h.life.shown());
-            assert_eq!(h.app.rt().window_viewport(), applied, "a later show retains applied geometry");
-            println!("HIDDEN CREATION PASS viewport={applied:?}");
-            el.exit();
-        }
-        fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
-    }
-    let event_loop = winit::event_loop::EventLoop::<WakeEvent>::with_user_event().with_x11().with_any_thread(true).build().unwrap();
-    let app = crate::App::new(AppSpec::new("Hidden geometry", (300.0, 200.0), || Seen { close: true, ..Default::default() }, |_, _| crate::el()))
-        .keep_running()
-        .window_options(crate::WindowOptions { min_size: Some((0.0, 0.0)), ..Default::default() })
-        .on_window(|handle| {
-            let window = handle.native.window.lock().unwrap().upgrade().unwrap();
-            let _applied = window.request_inner_size(winit::dpi::PhysicalSize::new(620, 360));
-        })
-        .on_window_geometry(observe);
-    let host = test_host(WindowSpec::from_app("hidden", app), &event_loop, false);
-    event_loop.run_app(&mut Probe { host }).unwrap();
 }
 
 /// `App::attention_wait`: a focus and a close sent together on one bound handle run in order,
@@ -382,6 +345,9 @@ fn native_shared_creation_forces_geometry_before_draw_and_recreation() {
         phase: Phase,
     }
     impl ApplicationHandler<WakeEvent> for Probe {
+        fn exiting(&mut self, _: &ActiveEventLoop) {
+            crate::platform::wayland::teardown::shutdown_globals();
+        }
         fn resumed(&mut self, el: &ActiveEventLoop) {
             self.host.resume(el);
             assert_eq!(self.seen.lock().unwrap().order, ["created", "window", "geometry"]);

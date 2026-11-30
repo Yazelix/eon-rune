@@ -105,6 +105,9 @@ fn native_recovering_window_frames_carry_their_devices_loss() {
     assert!(std::env::var_os("DISPLAY").is_none());
     struct Probe { host: Host, ran: bool }
     impl ApplicationHandler<WakeEvent> for Probe {
+        fn exiting(&mut self, _: &ActiveEventLoop) {
+            crate::platform::wayland::teardown::shutdown_globals();
+        }
         fn resumed(&mut self, active: &ActiveEventLoop) {
             let host = &mut self.host;
             host.resume(active);
