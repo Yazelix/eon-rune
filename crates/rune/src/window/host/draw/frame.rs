@@ -559,15 +559,7 @@ impl FrameHost for WindowFrame<'_> {
             return;
         }
         if self.state.hidden {
-            if let Some(l) = self.host.win.as_mut() {
-                l.first_frame.missed();
-                l.backoff_step(BackoffEvent::HiddenMissed {
-                    preparing: l.first_frame.deadline().is_some(),
-                    now: crate::time::now(),
-                });
-            }
-            crate::haptics::flush_live(self.host.app.rt_mut(), false);
-            self.host.frame_reports.skipped();
+            self.host.hidden_missed(missed);
             return;
         }
         self.host.missed_frame(missed, stepped);
@@ -639,7 +631,7 @@ impl FrameHost for WindowFrame<'_> {
                 )
             } else {
                 self.host.idle = true;
-                self.host.frame_reports.skipped();
+                self.host.frame_reports.skipped(crate::FrameSkip::Surface);
                 LostPresent::Retry
             };
             crate::haptics::flush_live(self.host.app.rt_mut(), false);
