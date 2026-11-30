@@ -947,6 +947,10 @@ app.run();
   at scale 1 or a maximize/full-screen state flip that keeps the same size. Unchanged samples run
   nothing and draw nothing. Opting in queries the window on every idle turn (on X11 the size
   query waits on the server); headless tooling and the web don't call it.
+- `App::on_window_event(|s, window, event, tx| -> bool)` observes the original winit event before
+  Rune's input dispatch. Return true to consume input (keys, IME, pointer, wheel, touch,
+  gestures); lifecycle, focus, redraw, geometry and modifier bookkeeping still run. Pair it with
+  `on_window_geometry` to invalidate geometry before the input that follows a resize.
 - `AppSpec::min_size` sets the smallest window (None keeps 420×400).
 - `AppHandle::set_dock_icon(bool)` switches macOS between the regular and accessory activation
   policies at runtime.

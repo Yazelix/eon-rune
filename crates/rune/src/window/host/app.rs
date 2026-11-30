@@ -3,6 +3,8 @@
 
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
+use winit::{event::WindowEvent, window::Window};
+
 use crate::app::{Shared, TurnScope, WindowRequests};
 use crate::compose::Compositor;
 use crate::el::Tx;
@@ -20,8 +22,17 @@ pub(crate) trait WindowApp {
     fn rt_mut(&mut self) -> &mut RuntimeCore;
     fn with_driver(&mut self, f: &mut dyn FnMut(&mut RuntimeCore, &mut dyn AppDriver));
 
+    #[cfg(all(test, target_os = "linux"))]
+    #[allow(dead_code)]
+    fn test_any(&self) -> &dyn std::any::Any;
+    #[cfg(all(test, target_os = "linux"))]
+    #[allow(dead_code)]
+    fn test_any_mut(&mut self) -> &mut dyn std::any::Any;
+
     fn enter_turn(&mut self) -> bool;
     fn leave_turn(&mut self);
+    /// Runs `App::on_window_event`: whether it consumed the event, and whether the view is stale.
+    fn run_window_event(&mut self, window: &Window, event: &WindowEvent, mods: crate::Mods) -> Option<(bool, bool)>;
     fn run_on_close_request(&mut self) -> Option<crate::CloseResponse>;
     fn has_quit_request(&self) -> bool;
     fn run_on_quit_request(&mut self, reason: crate::QuitReason) -> Option<crate::QuitResponse>;
@@ -133,6 +144,7 @@ pub(in crate::window) fn test_app_with_requests<S: 'static>(
         on_quit,
         on_reopen: None,
         on_power: None,
+        on_window_event: None,
         on_geometry: None,
         on_placement: None,
         turn_scope: None,
@@ -154,6 +166,7 @@ pub(crate) struct TypedWindowApp<S: 'static> {
     pub(super) on_quit: Option<fn(&mut S, &mut Tx)>,
     pub(super) on_reopen: Option<fn(&mut S, bool, &mut Tx) -> bool>,
     pub(super) on_power: Option<crate::power::OnPower<S>>,
+    pub(super) on_window_event: Option<crate::app::OnWindowEvent<S>>,
     pub(super) on_geometry: Option<crate::window::geometry::OnWindowGeometry<S>>,
     pub(super) on_placement: Option<crate::window::placement::OnPlacement<S>>,
     pub(super) turn_scope: Option<TurnScope<S>>,
@@ -177,6 +190,7 @@ impl<S: 'static> TypedWindowApp<S> {
             on_quit: None,
             on_reopen: None,
             on_power: None,
+            on_window_event: None,
             on_geometry: None,
             on_placement: None,
             turn_scope: None,
@@ -200,14 +214,14 @@ impl<S: 'static> TypedWindowApp<S> {
         let (on_close_request, on_quit_request, on_close, on_rest, on_reopen, on_power, on_quit, turn_scope) = (
             app.on_close_request, app.on_quit_request, app.on_close, app.on_rest, app.on_reopen, app.on_power, app.on_quit, app.turn_scope,
         );
-        let on_geometry = app.on_window_geometry;
+        let (on_window_event, on_geometry) = (app.on_window_event, app.on_window_geometry);
         let on_placement = app.placement.on_placement;
         let comp = app.compositor.take();
         let (layout_seed, keep_layout) = (app.layout_seed.take(), app.keep_layout.take());
         let (spec, state, shared, runtime) = app.into_parts(None);
         let rt = crate::tooling::runtime_for_configured(&spec, state, spec.size, crate::runtime::Env::default(), waker, Some(runtime));
         Self {
-            rt, shared, comp, on_frame_drawn: None, on_close_request, on_quit_request, on_close, on_rest, on_quit, on_reopen, on_power, on_geometry, on_placement, turn_scope,
+            rt, shared, comp, on_frame_drawn: None, on_close_request, on_quit_request, on_close, on_rest, on_quit, on_reopen, on_power, on_window_event, on_geometry, on_placement, turn_scope,
             keep_layout, kept_layout: layout_seed,
         }
     }
@@ -224,6 +238,12 @@ impl<S: 'static> TypedWindowApp<S> {
 }
 
 impl<S: 'static> WindowApp for TypedWindowApp<S> {
+    #[cfg(all(test, target_os = "linux"))]
+    fn test_any(&self) -> &dyn std::any::Any { self }
+
+    #[cfg(all(test, target_os = "linux"))]
+    fn test_any_mut(&mut self) -> &mut dyn std::any::Any { self }
+
     fn rt(&self) -> &RuntimeCore { self.rt.core() }
 
     fn rt_mut(&mut self) -> &mut RuntimeCore { self.rt.core_mut() }
@@ -346,6 +366,18 @@ impl<S: 'static> WindowApp for TypedWindowApp<S> {
             true
         }));
         true
+    }
+
+    fn run_window_event(&mut self, window: &Window, event: &WindowEvent, mods: crate::Mods) -> Option<(bool, bool)> {
+        let hook = self.on_window_event?;
+        let mut consumed = false;
+        let stale = self.rt.update_if(|state, tx| {
+            tx.mods = mods;
+            tx.key_repeat = matches!(event, WindowEvent::KeyboardInput { event, .. } if event.repeat);
+            consumed = hook(state, window, event, tx);
+            consumed && !tx.live_only
+        });
+        Some((consumed, stale))
     }
 
     fn watches_geometry(&self) -> bool { self.on_geometry.is_some() }

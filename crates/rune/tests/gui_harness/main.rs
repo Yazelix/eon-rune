@@ -15,6 +15,7 @@ mod accessibility_windows;
 mod overlay_gpu_lifecycle;
 mod overlay_soak;
 mod secondary_window;
+mod self_resize;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 mod wayland_display_queue;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
@@ -58,6 +59,12 @@ fn main() {
             gui_only: true,
             skip_message: "secondary_window: skipped (set RUNE_GUI_TESTS=1 in a GUI session)",
             run: secondary_window::main,
+        },
+        Suite {
+            name: "self_resize",
+            gui_only: true,
+            skip_message: "self_resize: skipped (set RUNE_GUI_TESTS=1 on a private Wayland display)",
+            run: self_resize::main,
         },
         Suite {
             name: "overlay_soak",
