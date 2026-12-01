@@ -1,0 +1,1 @@
+- On macOS, a launch no longer asks for the process's window server connection on a thread beside AppKit's start. When that thread and AppKit made their connections at the same moment, Launch Services counted the app front while AppKit never received the activation, so the app stayed inactive and its window could never become key, whatever activated it later.
