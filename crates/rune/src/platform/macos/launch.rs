@@ -4,10 +4,11 @@
 //! `NSApplication.shared` spends most of its time waiting for other processes (the window
 //! server, Launch Services, `cfprefsd`), one after another on the main thread. What needs no
 //! `NSApplication` is asked on threads meanwhile: whether there is a window server session at
-//! all, the process's connection to the window server, and what AppKit loads once per process
-//! (its symbol images, CoreText's font registry). (The first read of the app's
-//! preferences is the first thing `NSApplication` does: a thread started here only waits for
-//! the same answer.)
+//! all, and what AppKit loads once per process (its symbol images, CoreText's font registry).
+//! (The first read of the app's preferences is the first thing `NSApplication` does: a thread
+//! started here only waits for the same answer.) The process's connection to the window server
+//! is AppKit's to make: one made on a thread can race AppKit's, and the app then never becomes
+//! active.
 //!
 //! macOS keeps an app Launch Services started in the role "default" (not known to be in
 //! front) until AppKit has registered it as the front app, some 30,000 µs into
@@ -51,7 +52,6 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGSessionCopyCurrentDictionary() -> *const c_void;
-    fn CGMainDisplayID() -> u32;
 }
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
@@ -109,12 +109,6 @@ pub(crate) fn begin(takes_activation: bool) -> Result<Beside, String> {
     if asked.is_err() {
         return if window_server_session() { Ok(Beside { session: None, role: initial }) } else { Err(NO_SESSION.into()) };
     }
-    // The connection AppKit asks for once it has registered with Launch Services, 15,000 us in.
-    std::thread::Builder::new().name("rune-launch-display".into()).spawn(|| {
-        interactive();
-        // SAFETY: no arguments; CoreGraphics makes the connection once, under its own lock.
-        unsafe { CGMainDisplayID() };
-    }).ok();
     // What AppKit loads once per process on whichever thread asks first: its symbol images
     // (the first menu item has one) and CoreText's font registry (the first title bar).
     std::thread::Builder::new().name("rune-launch-symbols".into()).spawn(|| {
