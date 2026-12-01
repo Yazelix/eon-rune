@@ -1,13 +1,16 @@
 name: Eon decision 1A
 
 # One-off native macOS gate for the Eon pin (eon-yp6vg.73, decision 1A). Lives on a scratch
-# branch only, never on a pin branch. The pin is this commit's parent.
+# branch only, never on a pin branch. The pin is an ancestor, and this file is all that differs.
 #   (a) Rune's pair: vendored winit, Rune defaults, macos_quit_request.
 #   (b) Eon's pair: winit patched to the Yazelix/winit-0.30 fork commit (temporary, uncommitted,
 #       diff in the log), Venus's features: macos_quit_request, the 12-test `quit` group and
 #       clippy with no diagnostic on a line changed vs upstream.
 # "skipped" (no window-server session) counts as a failure.
 on:
+  # GitHub dispatches only workflows on the default branch, so a push to the scratch branch runs it.
+  push:
+    branches: [eon-73-decision-1a]
   workflow_dispatch:
 
 permissions:
@@ -45,14 +48,16 @@ jobs:
           mkdir -p logs
           {
             echo "scratch HEAD $(git rev-parse HEAD) tree $(git rev-parse 'HEAD^{tree}')"
-            echo "pin $(git rev-parse HEAD^) tree $(git rev-parse 'HEAD^^{tree}')"
+            echo "pin $PIN tree $(git rev-parse "$PIN^{tree}")"
+            echo "differs from the pin: $(git diff --name-only "$PIN" HEAD | tr '\n' ' ')"
             git merge-base --is-ancestor "$UPSTREAM" HEAD && echo "upstream $UPSTREAM is an ancestor"
             sw_vers
             uname -m
             rustc -V
             cargo -V
           } 2>&1 | tee logs/record.txt
-          test "$(git rev-parse HEAD^)" = "$PIN"
+          git merge-base --is-ancestor "$PIN" HEAD
+          test "$(git diff --name-only "$PIN" HEAD)" = .github/workflows/eon-decision-1a.yml
 
       - name: (a) Rune's pair, macos_quit_request
         run: |
@@ -134,7 +139,7 @@ jobs:
             tail -20 "logs/b-clippy-$scope.log"
             echo "clippy --$scope rc=$rc warnings=$(grep -c '^warning' "logs/b-clippy-$scope.log" || true)"
             changed=0
-            RUNE_SYNC_CANDIDATE=. RUNE_SYNC_TREE="$(git rev-parse 'HEAD^^{tree}')" \
+            RUNE_SYNC_CANDIDATE=. RUNE_SYNC_TREE="$(git rev-parse "$PIN^{tree}")" \
               python3 -I fork-sync/clippy-changed.py "$UPSTREAM" "logs/b-clippy-$scope.log" > "logs/b-clippy-$scope-changed.txt" || changed=$?
             cat "logs/b-clippy-$scope-changed.txt"
             if [ "$scope" = "$CLIPPY_GATE" ] && { [ "$rc" != 0 ] || [ "$changed" != 0 ]; }; then gate=1; fi
