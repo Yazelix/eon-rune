@@ -1,0 +1,150 @@
+name: Eon decision 1A
+
+# One-off native macOS gate for the Eon pin (eon-yp6vg.73, decision 1A). Lives on a scratch
+# branch only, never on a pin branch. The pin is this commit's parent.
+#   (a) Rune's pair: vendored winit, Rune defaults, macos_quit_request.
+#   (b) Eon's pair: winit patched to the Yazelix/winit-0.30 fork commit (temporary, uncommitted,
+#       diff in the log), Venus's features: macos_quit_request, the 12-test `quit` group and
+#       clippy with no diagnostic on a line changed vs upstream.
+# "skipped" (no window-server session) counts as a failure.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PIN: 96d5310f95efcc4c2a27aac2b8385ea5509f82ba
+  UPSTREAM: 59471bc8e37c996ba93e579cbb9e45fa1b6aa789
+  WINIT_GIT: https://github.com/Yazelix/winit-0.30
+  WINIT_REV: f49b5985ed344b4c548c1270274dc560cefb31fa
+  VENUS_FEATURES: accessibility
+  QUIT_FEATURES: accessibility,dbus,embedded-fonts,svg,test-gpu-noop,test-gpu-counters
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Record
+        run: |
+          mkdir -p logs
+          {
+            echo "scratch HEAD $(git rev-parse HEAD) tree $(git rev-parse 'HEAD^{tree}')"
+            echo "pin $(git rev-parse HEAD^) tree $(git rev-parse 'HEAD^^{tree}')"
+            git merge-base --is-ancestor "$UPSTREAM" HEAD && echo "upstream $UPSTREAM is an ancestor"
+            sw_vers
+            uname -m
+            rustc -V
+            cargo -V
+          } 2>&1 | tee logs/record.txt
+          test "$(git rev-parse HEAD^)" = "$PIN"
+
+      - name: (a) Rune's pair, macos_quit_request
+        run: |
+          rc=0
+          {
+            echo "features: rune defaults"
+            cargo tree --locked -p rune -i winit -e normal | head -1
+            cargo test --locked -p rune --test macos_harness -- macos_quit_request
+          } > logs/a-macos-quit-request.log 2>&1 || rc=$?
+          cat logs/a-macos-quit-request.log
+          test "$rc" = 0
+          grep -qx 'winit v0.30.13 (.*/vendor/winit)' logs/a-macos-quit-request.log
+          grep -qx 'macos_quit_request: ok' logs/a-macos-quit-request.log
+          if grep -q 'macos_quit_request: skipped' logs/a-macos-quit-request.log; then exit 1; fi
+
+      - name: Swap to the Eon pair (uncommitted)
+        id: swap
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --quiet -- Cargo.toml Cargo.lock
+          test "$(grep -cx 'winit = { path = "vendor/winit" }' Cargo.toml)" = 1
+          sed -i '' "s|^winit = { path = \"vendor/winit\" }\$|winit = { git = \"$WINIT_GIT\", rev = \"$WINIT_REV\" }|" Cargo.toml
+          # Resolves the swap and updates Cargo.lock; every later command runs --locked.
+          cargo tree -p rune -i winit -e normal --no-default-features --features "$VENUS_FEATURES" > logs/b-tree.txt 2>&1 || { cat logs/b-tree.txt; exit 1; }
+          cat logs/b-tree.txt
+          git diff -- Cargo.toml Cargo.lock | tee logs/b-swap.diff
+          # The lock may change only winit and the dpi it brings.
+          git show HEAD:Cargo.lock > logs/Cargo.lock.orig
+          python3 -I - logs/Cargo.lock.orig Cargo.lock <<'EOF'
+          import sys, tomllib
+          old, new = ({(p['name'], p['version'], p.get('source')) for p in tomllib.load(open(f, 'rb'))['package']}
+                      for f in sys.argv[1:])
+          print('lock packages the swap changed:', sorted(old ^ new, key=str))
+          assert {name for name, _, _ in old ^ new} <= {'winit', 'dpi'}
+          EOF
+          grep -q "^winit v0.30.13 ($WINIT_GIT?rev=$WINIT_REV#" logs/b-tree.txt
+
+      - name: (b) Eon's pair, macos_quit_request
+        if: ${{ !cancelled() && steps.swap.outcome == 'success' }}
+        run: |
+          rc=0
+          {
+            echo "features: --no-default-features --features $VENUS_FEATURES"
+            cargo tree --locked -p rune -i winit -e normal --no-default-features --features "$VENUS_FEATURES" | head -1
+            cargo test --locked -p rune --no-default-features --features "$VENUS_FEATURES" --test macos_harness -- macos_quit_request
+          } > logs/b-macos-quit-request.log 2>&1 || rc=$?
+          cat logs/b-macos-quit-request.log
+          test "$rc" = 0
+          grep -qx 'macos_quit_request: ok' logs/b-macos-quit-request.log
+          if grep -q 'macos_quit_request: skipped' logs/b-macos-quit-request.log; then exit 1; fi
+          grep -q "^winit v0.30.13 ($WINIT_GIT?rev=$WINIT_REV#" logs/b-macos-quit-request.log
+
+      - name: (b) Eon's pair, quit group
+        if: ${{ !cancelled() && steps.swap.outcome == 'success' }}
+        run: |
+          rc=0
+          {
+            echo "features: --no-default-features --features $QUIT_FEATURES"
+            cargo tree --locked -p rune -i winit -e normal --no-default-features --features "$QUIT_FEATURES" | head -1
+            cargo test --locked -p rune --test unit_native_tests --no-default-features --features "$QUIT_FEATURES" quit -- --test-threads=1 --show-output
+          } > logs/b-quit-group.log 2>&1 || rc=$?
+          cat logs/b-quit-group.log
+          test "$rc" = 0
+          grep -q "^winit v0.30.13 ($WINIT_GIT?rev=$WINIT_REV#" logs/b-quit-group.log
+          python3 -I fork-sync/verify-tests.py quit logs/b-quit-group.log 1 | tee logs/b-quit-verify.txt
+
+      - name: (b) Eon's pair, clippy on changed lines
+        if: ${{ !cancelled() && steps.swap.outcome == 'success' }}
+        # Gates on CLIPPY_GATE (lib: the code Venus links). The other run is recorded only: on
+        # Darwin, --all-targets has 21 known changed-line dead-code hits in the test shards (items
+        # gated any(test, linux) whose callers are Linux-only tests), the same on Rune's own pair.
+        env:
+          CLIPPY_GATE: lib
+        run: |
+          gate=0
+          for scope in lib all-targets; do
+            rc=0
+            cargo clippy --locked -p rune --no-default-features --features "$VENUS_FEATURES" "--$scope" -- --cap-lints warn > "logs/b-clippy-$scope.log" 2>&1 || rc=$?
+            tail -20 "logs/b-clippy-$scope.log"
+            echo "clippy --$scope rc=$rc warnings=$(grep -c '^warning' "logs/b-clippy-$scope.log" || true)"
+            changed=0
+            RUNE_SYNC_CANDIDATE=. RUNE_SYNC_TREE="$(git rev-parse 'HEAD^^{tree}')" \
+              python3 -I fork-sync/clippy-changed.py "$UPSTREAM" "logs/b-clippy-$scope.log" > "logs/b-clippy-$scope-changed.txt" || changed=$?
+            cat "logs/b-clippy-$scope-changed.txt"
+            if [ "$scope" = "$CLIPPY_GATE" ] && { [ "$rc" != 0 ] || [ "$changed" != 0 ]; }; then gate=1; fi
+          done
+          echo "clippy gate (--$CLIPPY_GATE) $([ "$gate" = 0 ] && echo pass || echo FAIL)"
+          test "$gate" = 0
+
+      - name: Upload logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eon-decision-1a-logs
+          path: logs/
