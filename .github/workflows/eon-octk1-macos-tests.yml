@@ -1,0 +1,42 @@
+name: Eon octk1 launch tests
+
+# One-off native macOS run for the Eon pin (eon-octk1). Lives on a scratch branch only, never on a
+# pin branch. The pin 887d7322 is the parent, and this file is all that differs. It runs the
+# macOS launch module's unit tests (the role table test among them), which Eon's Darwin jobs do
+# not run, and then the rest of the native test shard.
+on:
+  # GitHub dispatches only workflows on the default branch, so a push to the scratch branch runs it.
+  push:
+    branches: [eon-octk1-macos-tests]
+
+permissions:
+  contents: read
+
+env:
+  PIN: 887d73225d9f78a546d062c410451d2f87f331c8
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  launch:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Record
+        run: |
+          echo "HEAD $(git rev-parse HEAD) parent $(git rev-parse HEAD^)"
+          test "$(git rev-parse HEAD^)" = "$PIN"
+          test "$(git diff --name-only "$PIN" HEAD)" = .github/workflows/eon-octk1-macos-tests.yml
+          sw_vers; uname -m; rustc -V; cargo -V
+      - name: Launch module tests
+        run: cargo test -p rune --test unit_native_tests -- platform::macos::launch --nocapture
+      - name: Native shard
+        run: cargo test -p rune --test unit_native_tests --no-fail-fast
