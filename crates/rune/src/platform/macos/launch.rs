@@ -1,14 +1,13 @@
-//! A launch by Launch Services (the Dock, Finder, `open`): what Rune starts beside AppKit's
-//! own start, and the scheduling role the task holds while it launches.
+//! A launch by Launch Services (the Dock, Finder, `open`): checking for a window server
+//! session before AppKit starts, and the scheduling role the task holds while it launches.
 //!
-//! `NSApplication.shared` spends most of its time waiting for other processes (the window
-//! server, Launch Services, `cfprefsd`), one after another on the main thread. What needs no
-//! `NSApplication` is asked on threads meanwhile: whether there is a window server session at
-//! all, and what AppKit loads once per process (its symbol images, CoreText's font registry).
-//! (The first read of the app's preferences is the first thing `NSApplication` does: a thread
-//! started here only waits for the same answer.) The process's connection to the window server
-//! is AppKit's to make: one made on a thread can race AppKit's, and the app then never becomes
-//! active.
+//! `NSApplication.shared` owns the process's WindowServer / Launch Services check-in on the
+//! main thread. Pre-AppKit background threads calling CoreGraphics (`CGSessionCopyCurrentDictionary`),
+//! AppKit (`NSImage`), or CoreText (`CTFontCreateUIFontForLanguage`) can open an off-main
+//! SkyLight connection or initialize AppKit subsystems concurrently with `NSApplication.shared`,
+//! causing Launch Services / CPS registration to fail so the app never becomes active.
+//! `begin` therefore spawns no background threads and verifies the window server session
+//! synchronously on the main thread before `NSApplication.shared`.
 //!
 //! macOS keeps an app Launch Services started in the role "default" (not known to be in
 //! front) until AppKit has registered it as the front app, some 30,000 µs into
@@ -20,8 +19,7 @@
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
 
 /// `task_role_t` of `<mach/task_policy.h>`.
@@ -35,8 +33,6 @@ const NO_SESSION: &str = "event loop: no window server session (no one is logged
 const UNRAISED: i32 = i32::MIN;
 /// The role the task had before `begin` raised it; `UNRAISED` when it didn't, or gave it back.
 static RAISED_FROM: AtomicI32 = AtomicI32::new(UNRAISED);
-/// Whether the event loop has read what the session thread found.
-static TAKEN: AtomicBool = AtomicBool::new(false);
 
 /// `struct auditinfo_addr` of `<bsm/audit.h>`.
 #[repr(C)]
@@ -47,7 +43,6 @@ unsafe extern "C" {
     fn task_policy_set(task: u32, flavor: u32, info: *const i32, count: u32) -> i32;
     fn task_policy_get(task: u32, flavor: u32, info: *mut i32, count: *mut u32, get_default: *mut i32) -> i32;
     fn getaudit_addr(info: *mut AuditInfo, length: i32) -> i32;
-    fn pthread_set_qos_class_self_np(class: u32, relative_priority: i32) -> i32;
 }
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -57,73 +52,56 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn CFRelease(cf: *const c_void);
 }
-#[link(name = "CoreText", kind = "framework")]
-unsafe extern "C" {
-    fn CTFontCreateUIFontForLanguage(kind: u32, size: f64, language: *const c_void) -> *const c_void;
-}
-/// `kCTFontUIFontSystem`.
-const UI_FONT_SYSTEM: u32 = 2;
 
-/// What `begin` started, and the role it found; the event loop asks it for the session first.
-pub(crate) struct Beside { session: Option<mpsc::Receiver<bool>>, role: Option<i32> }
+/// What `begin` found before `NSApplication.shared` starts.
+pub(crate) struct Beside {
+    role: Option<i32>,
+}
 
 impl Beside {
-    /// Whether this process can reach the window server. Waits for the thread that asks.
-    pub(crate) fn session(self) -> bool {
-        let Some(found) = self.session else { return true };
-        let found = found.recv().unwrap_or_else(|_| window_server_session());
-        TAKEN.store(true, Ordering::Release);
-        found
-    }
-
     /// Whether the first window is made in `applicationWillFinishLaunching:` (`early_window`).
-    pub(crate) fn window_before_launch(&self) -> bool { early_window(self.role, std::env::var_os("RUNE_WINDOW_AFTER_LAUNCH").is_some()) }
+    pub(crate) fn window_before_launch(&self) -> bool {
+        early_window(self.role, std::env::var_os("RUNE_WINDOW_AFTER_LAUNCH").is_some())
+    }
 }
 
 /// As the event loop starts, before `NSApplication.shared`. `Err` when there is no window
 /// server session to launch in. `takes_activation`: the app comes to the front as it launches
-/// (not an accessory app, not a tool's inactive launch). `RUNE_LAUNCH_PLAIN` keeps everything
-/// on the main thread and the role alone.
+/// (not an accessory app, not a tool's inactive launch). `RUNE_LAUNCH_PLAIN` leaves the task's
+/// scheduling role alone while still checking the window server session synchronously.
 pub(crate) fn begin(takes_activation: bool) -> Result<Beside, String> {
-    let initial = role();
-    // Not a login session with a screen (ssh, a daemon): asked before anything of AppKit starts.
-    if std::env::var_os("RUNE_LAUNCH_PLAIN").is_some() || !graphic_session() {
-        return if window_server_session() { Ok(Beside { session: None, role: initial }) } else { Err(NO_SESSION.into()) };
+    begin_with(
+        takes_activation,
+        std::env::var_os("RUNE_LAUNCH_PLAIN").is_some(),
+        graphic_session(),
+        role(),
+        window_server_session,
+        || {
+            if set_role(TASK_FOREGROUND_APPLICATION) {
+                RAISED_FROM.store(TASK_DEFAULT_APPLICATION, Ordering::Release);
+            }
+        },
+    )
+}
+
+/// Pure, injectable core of [`begin`]: checks the window server session synchronously on the
+/// calling thread, fails with [`NO_SESSION`] without raising the role when unavailable, and
+/// elevates the role only when `!plain && graphic && raises(initial, takes_activation)`.
+pub(super) fn begin_with(
+    takes_activation: bool,
+    plain: bool,
+    graphic: bool,
+    initial: Option<i32>,
+    check_session: impl FnOnce() -> bool,
+    raise_role: impl FnOnce(),
+) -> Result<Beside, String> {
+    if !check_session() {
+        return Err(NO_SESSION.into());
     }
-    if raises(initial, takes_activation) && set_role(TASK_FOREGROUND_APPLICATION) {
-        RAISED_FROM.store(TASK_DEFAULT_APPLICATION, Ordering::Release);
+    if !plain && graphic && raises(initial, takes_activation) {
+        raise_role();
     }
-    let (found, session) = mpsc::channel();
-    let asked = std::thread::Builder::new().name("rune-launch-session".into()).spawn(move || {
-        interactive();
-        let session = window_server_session();
-        found.send(session).ok();
-        if session { return; }
-        // Without a session AppKit may never come back to the loop that reads the answer.
-        std::thread::sleep(Duration::from_secs(2));
-        if !TAKEN.load(Ordering::Acquire) {
-            eprintln!("{NO_SESSION}");
-            std::process::exit(1);
-        }
-    });
-    if asked.is_err() {
-        return if window_server_session() { Ok(Beside { session: None, role: initial }) } else { Err(NO_SESSION.into()) };
-    }
-    // What AppKit loads once per process on whichever thread asks first: its symbol images
-    // (the first menu item has one) and CoreText's font registry (the first title bar).
-    std::thread::Builder::new().name("rune-launch-symbols".into()).spawn(|| {
-        interactive();
-        symbol_image();
-    }).ok();
-    std::thread::Builder::new().name("rune-launch-fonts".into()).spawn(|| {
-        interactive();
-        // SAFETY: a Create-rule CF function; a non-null result is released once.
-        unsafe {
-            let font = CTFontCreateUIFontForLanguage(UI_FONT_SYSTEM, 13.0, std::ptr::null());
-            if !font.is_null() { CFRelease(font); }
-        }
-    }).ok();
-    Ok(Beside { session: Some(session), role: initial })
+    Ok(Beside { role: initial })
 }
 
 /// As the event loop starts, before `NSApplication.shared`. AppKit keeps each window's state
@@ -235,28 +213,6 @@ fn active() -> bool {
         let active: Bool = msg_send![current, isActive];
         active.as_bool()
     }
-}
-
-/// Makes one system symbol image, which loads AppKit's symbol catalogs. `NSImage` may be made
-/// on any thread.
-fn symbol_image() {
-    use objc2::msg_send;
-    use objc2::rc::{Retained, autoreleasepool};
-    use objc2::runtime::{AnyClass, AnyObject};
-    use objc2_foundation::NSString;
-    autoreleasepool(|_| {
-        let Some(image) = AnyClass::get(c"NSImage") else { return };
-        let name = NSString::from_str("info.circle");
-        // SAFETY: a class method taking a string and a nullable string; the image is dropped here.
-        let _: Option<Retained<AnyObject>> = unsafe { msg_send![image, imageWithSystemSymbolName: &*name, accessibilityDescription: None::<&NSString>] };
-    });
-}
-
-/// The threads' waits are the main thread's: they run at its priority.
-fn interactive() {
-    const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
-    // SAFETY: sets the calling thread's own QoS class.
-    unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
 }
 
 #[cfg(test)]

@@ -150,8 +150,8 @@ fn run_configured(factory: Factory, args: Args, accessory: bool) -> Result<(), S
     // launched.
     #[cfg(target_os = "macos")]
     crate::platform::macos::launch::ignore_saved_windows();
-    // Beside AppKit's start: whether there is a window server session to launch in (read below,
-    // before the loop runs), and what AppKit would otherwise wait for on this thread.
+    // Before AppKit starts: verify there is a window server session on this thread and raise a
+    // Launch Services app's scheduling role when it takes activation.
     #[cfg(target_os = "macos")]
     let beside = crate::platform::macos::launch::begin(!inactive).inspect_err(|_| crate::render::discard_prewarm())?;
     #[cfg(all(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")), not(rune_x11)))]
@@ -192,11 +192,6 @@ fn run_configured(factory: Factory, args: Args, accessory: bool) -> Result<(), S
     #[cfg(all(target_os = "linux", feature = "dbus"))]
     crate::platform::portal_appearance::begin();
     let event_loop = builder.build().inspect_err(|_| { let _ = crate::render::shutdown_prewarm(); }).map_err(event_loop_error)?;
-    #[cfg(target_os = "macos")]
-    if !beside.session() {
-        let _ = crate::render::shutdown_prewarm();
-        return Err("event loop: no window server session (no one is logged in to this Mac)".into());
-    }
     crate::marks::mark("loop.built");
     // winit's table for the keyboard layout, which the first key or mouse message would build on
     // this thread (8-10 ms, every virtual key through `ToUnicodeEx`): built beside the launch.
