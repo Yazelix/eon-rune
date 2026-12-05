@@ -106,7 +106,7 @@ impl<S: 'static> Runtime<S> {
         let out = self.with_scoped_driver(|core, app| {
             let (mut one, stall) = core.begin_update(app);
             if core.panic_recovery_enabled() {
-                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(app.state, &mut one))) {
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::text::lend(&mut core.text, || f(app.state, &mut one)))) {
                     Ok(changed) => core.finish_update(app, stall, one, changed, ordered),
                     Err(payload) => {
                         drop(one);
@@ -116,7 +116,7 @@ impl<S: 'static> Runtime<S> {
                     }
                 }
             } else {
-                let changed = f(app.state, &mut one);
+                let changed = crate::text::lend(&mut core.text, || f(app.state, &mut one));
                 core.finish_update(app, stall, one, changed, ordered)
             }
         });

@@ -366,6 +366,7 @@ impl TextSystem {
                 &mut self.font_files,
                 entries,
             );
+            self.fallbacks.invalidate_coverage();
             let selected =
                 select_msyh_cjk_family(&mut self.font_cx.collection, &self.family_aliases, &added);
             if !selected.is_empty() {
@@ -423,6 +424,7 @@ impl TextSystem {
                 entries,
             );
             self.register_symbol_family_ids(ids.clone());
+            self.fallbacks.invalidate_coverage();
             ids
         };
         let SegoeEffect::Settled { newly_loaded, relayout_held_back } = step_segoe(

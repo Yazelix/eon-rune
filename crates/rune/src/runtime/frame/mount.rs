@@ -68,7 +68,7 @@ impl RuntimeCore {
             for (f, node_local) in to_fire {
                 let mut one = self.transaction(app);
                 if self.panic_recovery_enabled() {
-                    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(app.states(), &mut one))) {
+                    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::text::lend(&mut self.text, || f(app.states(), &mut one)))) {
                         drop(one);
                         self.handle_caught_panic(app, panic_recovery::PanicPhase::Handler, payload);
                         dirty = true;
@@ -76,7 +76,7 @@ impl RuntimeCore {
                         break;
                     }
                 } else {
-                    f(app.states(), &mut one);
+                    crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 }
                 if node_local { one.local_only = true; }
                 if std::mem::take(&mut one.live_only) {

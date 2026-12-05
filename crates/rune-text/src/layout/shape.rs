@@ -82,6 +82,35 @@ fn zero_spacing_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
     ranges
 }
 
+/// `spec`'s shape key and layout-cache key at `scale`, `max_width` and `align`, shaped with
+/// `wrap_anywhere` in place of `spec.wrap_anywhere` (a caller-given shape key is used only for its
+/// own `wrap_anywhere`).
+pub(crate) fn input_keys(spec: &TextInput<'_>, scale: f32, max_width: Option<f32>, align: Alignment, wrap_anywhere: bool) -> (u64, u64) {
+    let (text, spans, blocks, style, base) = (spec.content, spec.spans, spec.blocks, spec.style, spec.base());
+    let has_indented_blocks = blocks.iter().any(|&b| b != crate::Block::Paragraph);
+    // Shaping depends on the text, spans, style, scale, overflow-wrap, pills and no-wrap ranges;
+    // line breaking adds the width, alignment, block indents and first-line text_indent. A layout
+    // cached at one width or indent is re-broken at another rather than shaped again.
+    let shape_key = spec.shape_key.filter(|_| wrap_anywhere == spec.wrap_anywhere).unwrap_or_else(|| {
+        let k = shape_key(text, spans, style, scale, wrap_anywhere, spec.pills);
+        let k = hash::mix_span_boxes(k, spec.span_boxes);
+        let k = hash::mix_inline_boxes(k, spec.inline_boxes);
+        let k = hash::mix_no_wrap_ranges(k, spec.no_wrap_ranges);
+        let k = hash::mix_span_styles(k, spec.span_styles);
+        let k = hash::mix_element_features(k, spec.element_features);
+        let k = hash::mix_mono_tab_columns(k, spec.mono_tab_columns);
+        let k = hash::mix_line_height_mode(k, spec.line_height_mode);
+        hash::byte_ordered(hash::directed(k, base), spec.is_byte_order())
+    });
+    // Total-fit text shapes its spaces narrower (`justify`), so it keys apart.
+    let fit = spec.total_fit && align == Alignment::Justify && justify::eligible(text, blocks, style, base);
+    let shape_key = if fit { shape_key ^ justify::KEY } else { shape_key };
+    // Pretty wrapping breaks only wrapped proportional text again.
+    let pretty = spec.pretty && max_width.is_some() && !matches!(style.family, Family::Mono | Family::SystemMono);
+    let key = hash::mix_line_layouts(hash::mix_code_block(hash::break_key(shape_key, max_width, align, has_indented_blocks.then_some(blocks), spec.text_indent, spec.hanging_indent), spec.code_block, has_indented_blocks.then_some(blocks)), spec.line_layouts) ^ if pretty { 0x7072_6574_7479_0001 } else { 0 };
+    (shape_key, key)
+}
+
 impl TextSystem {
     /// `shape` is [`shape_key`] of the same text when the caller already has it.
     #[allow(clippy::too_many_arguments)]
@@ -98,7 +127,7 @@ impl TextSystem {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn layout_input_mode(&mut self, spec: &TextInput<'_>, scale: f32, max_width: Option<f32>, align: Alignment, keep: Keep, no_wrap_analysis: bool, stamp_id: bool) -> Rc<Layout<Ink>> {
         let byte_order = spec.is_byte_order();
-        let (shape, text, spans, blocks, text_indent, hanging_indent, pills, span_boxes, inline_boxes, no_wrap_ranges, span_styles, element_features, style, wrap_anywhere, pretty, base) =
+        let (_, text, spans, blocks, text_indent, hanging_indent, pills, span_boxes, inline_boxes, no_wrap_ranges, span_styles, element_features, style, wrap_anywhere, pretty, base) =
             (spec.shape_key, spec.content, spec.spans, spec.blocks, spec.text_indent, spec.hanging_indent, spec.pills, spec.span_boxes, spec.inline_boxes, spec.no_wrap_ranges, spec.span_styles, spec.element_features, spec.style, spec.wrap_anywhere, spec.pretty, spec.base());
         self.follow_language();
         self.follow_script_fonts();
@@ -109,30 +138,34 @@ impl TextSystem {
         let fit = spec.total_fit && align == Alignment::Justify && justify::eligible(text, blocks, style, base);
         // Pretty wrapping breaks only wrapped proportional text again.
         let pretty = pretty && max_width.is_some() && !matches!(style.family, Family::Mono | Family::SystemMono);
-        let (shape_key, key) = if cache {
-            let sk = shape.unwrap_or_else(|| {
-                let k = shape_key(text, spans, style, scale, wrap_anywhere, pills);
-                let k = hash::mix_span_boxes(k, span_boxes);
-                let k = hash::mix_inline_boxes(k, inline_boxes);
-                let k = hash::mix_no_wrap_ranges(k, no_wrap_ranges);
-                let k = hash::mix_span_styles(k, span_styles);
-                let k = hash::mix_element_features(k, element_features);
-                let k = hash::mix_mono_tab_columns(k, spec.mono_tab_columns);
-                let k = hash::mix_line_height_mode(k, spec.line_height_mode);
-                hash::byte_ordered(hash::directed(k, base), byte_order)
-            });
-            let sk = if fit { sk ^ justify::KEY } else { sk };
-            let k = hash::mix_line_layouts(hash::mix_code_block(hash::break_key(sk, max_width, align, has_indented_blocks.then_some(blocks), text_indent, hanging_indent), spec.code_block, has_indented_blocks.then_some(blocks)), spec.line_layouts) ^ if pretty { 0x7072_6574_7479_0001 } else { 0 };
-            (sk, k)
-        } else {
-            (0, 0)
-        };
+        // Shaping depends on the text, spans, style, scale, overflow-wrap, pills and no-wrap ranges;
+        // line breaking adds the width, alignment, block indents and first-line text_indent. A layout
+        // cached at one width or indent is re-broken at another rather than shaped again.
+        let (shape_key, key) = if cache { input_keys(spec, scale, max_width, align, wrap_anywhere) } else { (0, 0) };
         let g = self.generation;
         if cache && let Some(Entry { value: l, used, .. }) = self.layouts.get_mut(&key) {
             *used = g;
             // A width change re-breaks the newest layout, not one measured since at another.
             self.shapes.entry(shape_key).or_insert(key);
             return l.clone();
+        }
+        // Unwrapped (`max_width == None`) line breaking never triggers overflow wrapping, so a
+        // cached `wrap_anywhere = true` unwrapped layout is identical to `wrap_anywhere = false`.
+        // Return it directly without inserting into `self.shapes[shape_key]` so a later wrapped
+        // `wrap_anywhere = false` request never re-breaks an `OverflowWrap::Anywhere` layout.
+        if cache
+            && max_width.is_none()
+            && !wrap_anywhere
+            && blocks.is_empty()
+            && pills.is_empty()
+            && span_boxes.is_empty()
+            && inline_boxes.is_empty()
+        {
+            let (_, alt_key) = input_keys(spec, scale, max_width, align, true);
+            if let Some(Entry { value: l, used, .. }) = self.layouts.get_mut(&alt_key) {
+                *used = g;
+                return l.clone();
+            }
         }
         // Each pill's label range, and the room before and after it in device px; boxes keep
         // the pill's index in their id, so ranges that fail the checks keep no chip.
@@ -275,7 +308,11 @@ impl TextSystem {
         // scaled to the set size; spans scale the lookup with their size. Each style range gets
         // its predicted first font's spacing; runs in another font are checked after shaping.
         let trak_tag = parley::setting::Tag::new(b"trak");
-        let mut features: Vec<parley::FontFeature> = parley::FontFeature::parse_css_list(style.features).flatten().collect();
+        let mut features: Vec<parley::FontFeature> = if style.features.is_empty() {
+            Vec::new()
+        } else {
+            parley::FontFeature::parse_css_list(style.features).flatten().collect()
+        };
         let has_element_features = !element_features.is_empty();
         if has_element_features {
             for &(tag, value) in element_features {
@@ -367,8 +404,13 @@ impl TextSystem {
             }).collect()
         } else { Vec::new() };
         let with_axes = |mut settings: Vec<parley::FontVariation>, axes: &[parley::FontVariation]| {
-            let extra: Vec<_> = axes.iter().filter(|a| !settings.iter().any(|v| v.tag == a.tag)).copied().collect();
-            settings.extend(extra);
+            if !axes.is_empty() {
+                for &a in axes {
+                    if !settings.iter().any(|v| v.tag == a.tag) {
+                        settings.push(a);
+                    }
+                }
+            }
             settings
         };
         let has_emoji_route = routes.iter().any(|(_, r)| *r == Route::Emoji);
@@ -739,11 +781,11 @@ impl TextSystem {
         let mut mismatch = false;
         for line in layout.lines() {
             for run in line.runs() {
-                let font = run.font();
-                let trak = font_trak(&mut self.traks, &font.data, font.index);
                 let range = run.text_range();
                 if range.is_empty() { continue; }
                 if !zero_spacing.is_empty() && text[range.clone()].chars().all(is_zero_width_format_control) { continue; }
+                let font = run.font();
+                let trak = font_trak(&mut self.traks, &font.data, font.index);
                 let needed = span_ls.tracking_at(range.start, style.tracking) + trak_spacing(trak, run.font_size() / scale);
                 mismatch |= (needed - span_ls.given_at(range.start, given(range.start))).abs() > 1e-4;
                 match exact.last_mut() {

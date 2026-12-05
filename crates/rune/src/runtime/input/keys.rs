@@ -56,7 +56,7 @@ impl RuntimeCore {
         // (`El::on_escape`), wherever focus is, before a field's blur, a modal's dismissal or
         // the window's `on_key`.
         if ev.key == crate::Key::Escape && ev.mods == crate::Mods::default() && self.escape_surface(app, one, layer_scope) { return Handled; }
-        if app_first && !app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) { return Handled; }
+        if app_first && !app.playground_typing() && app.has_on_key() && Tx::took(crate::text::lend(&mut self.text, || app.on_key(ev, one)), one) { return Handled; }
         let mut layer_tried = false;
         if let Some(layer) = layer_scope && ev.key == crate::Key::Escape {
             layer_tried = true;
@@ -152,7 +152,7 @@ impl RuntimeCore {
         if let Some(layer) = layer_scope && !layer_tried && self.run_key_layer(app, layer, ev, one) {
             return Handled;
         }
-        if !app_first && !app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) {
+        if !app_first && !app.playground_typing() && app.has_on_key() && Tx::took(crate::text::lend(&mut self.text, || app.on_key(ev, one)), one) {
             if self.has_secure_focus() { log_event!(self, "key [redacted]"); } else { log_event!(self, "key {:?}", ev.key); }
             return Handled;
         }
@@ -279,9 +279,9 @@ impl RuntimeCore {
             let overrides = selection::click::ViewEditOverrides { input_budget: Some(budget), ..Default::default() };
             let saved = selection::click::SavedEditOverrides::apply(access(app.states()), overrides);
             let guard = selection::click::StateOverrideGuard::new(app, access, saved);
-            Tx::took(f(guard.app.states(), ev, one), one)
+            Tx::took(crate::text::lend(&mut self.text, || f(guard.app.states(), ev, one)), one)
         } else {
-            Tx::took(f(app.states(), ev, one), one)
+            Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, one)), one)
         };
         one.replace_input_visual(prev_visual);
         if !took {
@@ -449,7 +449,7 @@ impl RuntimeCore {
         let before = change.as_ref().map(|_| zeroize::Zeroizing::new(access(guard.app.states()).text.clone()));
         let before_sel = access(guard.app.states()).carets();
         let prev_commit = tx.commit;
-        let mut out = f(guard.app.states(), guard.access, tx);
+        let mut out = crate::text::lend(&mut self.text, || f(guard.app.states(), guard.access, tx));
         drop(guard);
         // Submit and Escape's blur act once per press; held keys still type, move and delete.
         if tx.key_repeat { out.submit = false; out.blur = false; }
@@ -460,7 +460,7 @@ impl RuntimeCore {
         if let Some(change) = change
             && before.as_ref().map(|s| s.as_str()) != Some(access(app.states()).text.as_str())
         {
-            change(app.states(), tx);
+            crate::text::lend(&mut self.text, || change(app.states(), tx));
             access(app.states()).mark_edited();
         }
         let (after_sel, _has_sel) = {
@@ -469,7 +469,7 @@ impl RuntimeCore {
         };
         if before_sel != after_sel {
             if let Some(selection_change) = selection_change {
-                selection_change(app.states(), tx);
+                crate::text::lend(&mut self.text, || selection_change(app.states(), tx));
             }
             #[cfg(any(target_os = "linux", test))]
             if !secure && _has_sel {
@@ -488,7 +488,7 @@ impl RuntimeCore {
         {
             log_event!(self, "submit {path}");
             tx.commit = tx.commit.animated();
-            sub(app.states(), tx);
+            crate::text::lend(&mut self.text, || sub(app.states(), tx));
         } else if out.submit {
             // A field with nothing to submit passes Return to the default button, as in a sheet.
             let layer_scope = self.active_key_layer().filter(|&l| self.focus_inside_layer(l));
@@ -546,7 +546,7 @@ impl RuntimeCore {
             .collect();
         handlers.reverse();
         for (j, f) in handlers {
-            if Tx::took(f(app.states(), ev, tx), tx) {
+            if Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, tx)), tx) {
                 if self.is_node_local_only(j) { tx.local_only = true; }
                 return true;
             }
@@ -566,7 +566,7 @@ impl RuntimeCore {
         let rtl = std::mem::replace(&mut tx.key_rtl, self.tree.nodes[i].flow == crate::el::Flow::Rtl);
         let mut took = false;
         for (j, f) in handlers {
-            if Tx::took(f(app.states(), ev, tx), tx) {
+            if Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, tx)), tx) {
                 if self.is_node_local_only(j) { tx.local_only = true; }
                 took = true;
                 break;

@@ -302,33 +302,39 @@ impl TextSystem {
                 if windfoil && let Some(placed) = self.cached_mask(&key, face) {
                     return landed(placed, out);
                 }
-                let Ok(font_ref) = FontRef::from_index(font.data.as_ref(), font.index) else {
+                // The cached face kind, so a face without colour tables is never parsed here.
+                let Some(kind) = self.face_kind(font) else {
                     return Placed::Other;
                 };
-                // A colour glyph an earlier launch saved: no paint.
-                let has_table = |t: &[u8; 4]| font_ref.table_data(skrifa::Tag::new(t)).is_some();
-                let has_colr = has_table(b"COLR");
-                let has_bitmap = has_table(b"CBDT") || has_table(b"sbix");
-                let color_font = has_colr || has_bitmap;
-                if color_font && let Some((pixels, at)) = self.cached_color(&color_key, face) {
-                    out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
-                    return Placed::Other;
-                }
-                // COLR v1 / v0 first, then embedded colour bitmaps (`sbix` / `CBDT`), and last
-                // an embedded `sbix` image only the platform's text system decodes (iOS's `emjc`
-                // emoji). A font without bitmaps is asked nothing more.
-                let color_image = if has_colr {
-                    crate::raster::colr::rasterize(&font_ref, glyph, font_size, coords)
-                } else {
-                    None
-                }.or_else(|| {
-                    has_bitmap.then(|| crate::raster::bitmap::rasterize_color(&font_ref, glyph, font_size)).flatten()
-                }).or_else(|| {
-                    has_bitmap.then(|| crate::raster::color_glyph::platform(&mut self.color_faces, font, &font_ref, glyph, font_size)).flatten()
-                });
-                if let Some((pixels, at)) = color_image {
-                    out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
-                    return Placed::Other;
+                if kind == windfoil::FaceKind::Color {
+                    let Ok(font_ref) = FontRef::from_index(font.data.as_ref(), font.index) else {
+                        return Placed::Other;
+                    };
+                    // A colour glyph an earlier launch saved: no paint.
+                    let has_table = |t: &[u8; 4]| font_ref.table_data(skrifa::Tag::new(t)).is_some();
+                    let has_colr = has_table(b"COLR");
+                    let has_bitmap = has_table(b"CBDT") || has_table(b"sbix");
+                    let color_font = has_colr || has_bitmap;
+                    if color_font && let Some((pixels, at)) = self.cached_color(&color_key, face) {
+                        out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
+                        return Placed::Other;
+                    }
+                    // COLR v1 / v0 first, then embedded colour bitmaps (`sbix` / `CBDT`), and last
+                    // an embedded `sbix` image only the platform's text system decodes (iOS's `emjc`
+                    // emoji). A font without bitmaps is asked nothing more.
+                    let color_image = if has_colr {
+                        crate::raster::colr::rasterize(&font_ref, glyph, font_size, coords)
+                    } else {
+                        None
+                    }.or_else(|| {
+                        has_bitmap.then(|| crate::raster::bitmap::rasterize_color(&font_ref, glyph, font_size)).flatten()
+                    }).or_else(|| {
+                        has_bitmap.then(|| crate::raster::color_glyph::platform(&mut self.color_faces, font, &font_ref, glyph, font_size)).flatten()
+                    });
+                    if let Some((pixels, at)) = color_image {
+                        out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
+                        return Placed::Other;
+                    }
                 }
                 // Windfoil masks place their own entries (GPU-filled ones are queued, not uploaded).
                 if windfoil {
@@ -337,6 +343,9 @@ impl TextSystem {
                         return landed(placed, out);
                     }
                 }
+                let Ok(font_ref) = FontRef::from_index(font.data.as_ref(), font.index) else {
+                    return Placed::Other;
+                };
                 let (phase_x, shift_y) = (subpx as f32 / coretext_match::PHASES, subpy as f32 / GLIDE_PHASES as f32);
                 #[cfg(target_os = "windows")]
                 let placed = (direct_write && !face.bold).then(|| self.windows.rasterize(&mut self.atlas, &windows::Job {

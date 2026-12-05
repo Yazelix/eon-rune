@@ -89,7 +89,7 @@ impl RuntimeCore {
         let mut shared_dirty = false;
         for (f, focused, node_local) in calls {
             let mut one = self.transaction(app);
-            f(app.states(), focused, &mut one);
+            crate::text::lend(&mut self.text, || f(app.states(), focused, &mut one));
             if node_local { one.local_only = true; }
             if std::mem::take(&mut one.live_only) {
                 one.commit = Commit::Animate;

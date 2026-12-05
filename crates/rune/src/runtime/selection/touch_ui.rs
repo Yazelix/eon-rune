@@ -621,7 +621,7 @@ impl RuntimeCore {
             if let Some(f) = selection_change {
                 let mut one = self.transaction(app);
                 one.commit = one.commit.instant();
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 self.latch_requests(app, &mut one);
                 merge(&mut self.frame.pending, one);
             }

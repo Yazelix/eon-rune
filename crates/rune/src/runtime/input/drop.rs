@@ -352,7 +352,7 @@ impl RuntimeCore {
 
         let target = self.drop_target_in_chain(&chain, None, &payload)
             .map(|t| (self.tree.nodes[t.i].path.clone(), t.accepted()));
-        let same = over.aimed.as_ref() == Some(&target) && within_same;
+        let same = self.pointer.file_drag.over.as_ref().is_some_and(|o| o.aimed.as_ref() == Some(&target)) && within_same;
         let follows = same && (
             (at.is_some() && target.as_ref().is_some_and(|aim| self.drop_move_fn(aim).is_some()))
             || follows_within
@@ -485,7 +485,7 @@ impl RuntimeCore {
     }
 
     fn drop_target_in_chain(
-        &self,
+        &mut self,
         chain: &[usize],
         states: Option<crate::states::StatesRef<'_>>,
         payload: &DragPayload,
@@ -493,7 +493,7 @@ impl RuntimeCore {
         match payload {
             DragPayload::Paths(paths) => chain.iter().copied().find_map(|i| {
                 let drop = self.tree.nodes[i].handlers.drop.as_ref()?;
-                let (files, rejected) = drop.split(states, paths);
+                let (files, rejected) = crate::text::lend(&mut self.text, || drop.split(states, paths));
                 (!files.is_empty() || (!rejected.is_empty() && drop.claims_rejects()))
                     .then_some(Target { i, files, rejected, opaque: false })
             }),
@@ -504,7 +504,7 @@ impl RuntimeCore {
             DragPayload::Text => self.text_target_in_chain(chain),
             DragPayload::PathsAndText(paths) => chain.iter().copied().find_map(|i| {
                 let drop = self.tree.nodes[i].handlers.drop.as_ref()?;
-                let (files, rejected) = drop.split(states, paths);
+                let (files, rejected) = crate::text::lend(&mut self.text, || drop.split(states, paths));
                 (!files.is_empty() || (!rejected.is_empty() && drop.claims_rejects()))
                     .then_some(Target { i, files, rejected, opaque: false })
             }).or_else(|| self.text_target_in_chain(chain)),
@@ -559,14 +559,14 @@ impl RuntimeCore {
         Some(self.pointer_event(i, x, y).with_touch(false))
     }
 
-    fn evaluate_target_feedback(&self, states: crate::states::StatesRef<'_>, target: Option<&Target>, id: FileDragId, paths: &[PathBuf], at: Option<(f32, f32)>, meta: DragMeta) -> DropFeedback {
+    fn evaluate_target_feedback(&mut self, states: crate::states::StatesRef<'_>, target: Option<&Target>, id: FileDragId, paths: &[PathBuf], at: Option<(f32, f32)>, meta: DragMeta) -> DropFeedback {
         let Some(t) = target else { return DropFeedback::none() };
         let Some(drop) = self.tree.nodes[t.i].handlers.drop.as_deref() else { return DropFeedback::none() };
-        if let Some(f) = &drop.feedback {
+        if let Some(f) = drop.feedback.clone() {
             let point = self.drop_point(&self.tree.nodes[t.i].path, at);
             let info_paths: &[PathBuf] = if t.opaque { &[] } else { paths };
             let info = DropInfo { id, paths: info_paths, point, mods: meta.mods, allowed: meta.allowed };
-            return f(states, &info).constrain(meta.allowed);
+            return crate::text::lend(&mut self.text, || f(states, &info)).constrain(meta.allowed);
         }
         let accepts_drop = t.accepted() || (!t.rejected.is_empty() && (drop.on_reject.is_some() || drop.on_reject_handles.is_some()));
         let op = (accepts_drop && meta.allowed.contains(DragOperation::Copy)).then_some(DragOperation::Copy);
@@ -642,7 +642,7 @@ impl RuntimeCore {
         {
             self.trace_event(format_args!("drop-move:{}", aim.0));
             set_tx_drag(tx, Some(id), Some(p), payload.tx_paths(), meta, hover_op);
-            f(app.states(), p, tx);
+            crate::text::lend(&mut self.text, || f(app.states(), p, tx));
             let (op_set, desc_set) = (tx.take_cold(|cold| &mut cold.drop_op_set), tx.take_cold(|cold| &mut cold.drop_desc_set));
             clear_tx_drag(tx);
             if let Some(op) = op_set {
@@ -666,7 +666,7 @@ impl RuntimeCore {
                 let Some(p) = self.drop_point(&path, at) else { continue };
                 self.trace_event(format_args!("drop-move-within:{path}"));
                 set_tx_drag(tx, Some(id), Some(p), payload.tx_paths(), meta, move_op);
-                f(app.states(), p, tx);
+                crate::text::lend(&mut self.text, || f(app.states(), p, tx));
                 clear_tx_drag(tx);
                 ran = true;
             }
@@ -698,7 +698,7 @@ impl RuntimeCore {
             } else {
                 clear_tx_drag(tx);
             }
-            f(app.states(), over, tx);
+            crate::text::lend(&mut self.text, || f(app.states(), over, tx));
             if over {
                 op_set = tx.take_cold(|cold| &mut cold.drop_op_set);
                 desc_set = tx.take_cold(|cold| &mut cold.drop_desc_set);
@@ -717,7 +717,7 @@ impl RuntimeCore {
             let f = self.drop_hover_within_fn(path).unwrap_or_else(|| kept.clone());
             self.trace_event(format_args!("drop-hover-within:false:{path}"));
             clear_tx_drag(tx);
-            f(app.states(), false, tx);
+            crate::text::lend(&mut self.text, || f(app.states(), false, tx));
             clear_tx_drag(tx);
             ran = true;
         }
@@ -729,7 +729,7 @@ impl RuntimeCore {
             } else {
                 clear_tx_drag(tx);
             }
-            f(app.states(), true, tx);
+            crate::text::lend(&mut self.text, || f(app.states(), true, tx));
             clear_tx_drag(tx);
             ran = true;
         }
@@ -814,7 +814,7 @@ impl RuntimeCore {
             if !files.is_empty() && !refused_by_feedback {
                 if let Some(f) = &drop.on_drop {
                     self.trace_event(format_args!("drop-files:{}:{path}", files.len()));
-                    f(app.states(), &files, tx);
+                    crate::text::lend(&mut self.text, || f(app.states(), &files, tx));
                     ran = true;
                     claimed = true;
                 }
@@ -829,7 +829,7 @@ impl RuntimeCore {
             if !rejected.is_empty() {
                 if let Some(f) = &drop.on_reject {
                     self.trace_event(format_args!("drop-rejected:{}:{path}", rejected.len()));
-                    f(app.states(), &rejected, tx);
+                    crate::text::lend(&mut self.text, || f(app.states(), &rejected, tx));
                     ran = true;
                     claimed = true;
                 }

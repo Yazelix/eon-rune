@@ -18,8 +18,9 @@ impl TextSystem {
     }
 
     /// Builds a [`TextSystem`] without updating the process-wide measurement state, for
-    /// [`measure::with_text`]'s thread-local measurer.
-    pub(crate) fn new_local(fonts: &[&'static [u8]], families: (&str, &str)) -> Self {
+    /// [`measure::with_text`]'s thread-local measurer or ephemeral pre-runtime probes.
+    #[doc(hidden)]
+    pub fn new_local(fonts: &[&'static [u8]], families: (&str, &str)) -> Self {
         let _warm = crate::profile::TextStageScope::enter(crate::profile::TextStage::Warm);
         // Platform word/line dictionaries for complex scripts (Windows `icu.dll`, macOS `libicucore`).
         #[cfg(all(any(target_os = "windows", target_os = "macos"), not(feature = "segmenter-dictionaries")))]
@@ -219,6 +220,7 @@ impl TextSystem {
             paths: Default::default(),
             masks: Default::default(),
             face_kinds: Default::default(),
+            gasp_grid_fits: Default::default(),
         }
     }
 

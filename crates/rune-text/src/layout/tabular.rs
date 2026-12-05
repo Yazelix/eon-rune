@@ -31,7 +31,7 @@ use crate::atlas::glyph_emit::Face;
 use crate::{Ink, Keep, TextSystem};
 
 mod probe;
-mod tables;
+pub(crate) mod tables;
 #[cfg(test)]
 mod tests;
 

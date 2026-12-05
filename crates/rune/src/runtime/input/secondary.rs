@@ -462,7 +462,7 @@ impl RuntimeCore {
                 }
                 let Some(f) = self.tree.nodes[i].handlers.on_secondary_press.clone() else { return false };
                 log_event!(self, "secondary press {path}");
-                f(app.states(), point, one);
+                crate::text::lend(&mut self.text, || f(app.states(), point, one));
                 true
             }
         }
@@ -510,7 +510,7 @@ impl RuntimeCore {
                     let path = self.tree.nodes[active].path.clone();
                     let point = self.pointer_event(active, x, y).with_touch(false);
                     log_event!(self, "secondary press {path}");
-                    f(app.states(), point, tx);
+                    crate::text::lend(&mut self.text, || f(app.states(), point, tx));
                     return true;
                 }
                 if !self.node_disabled(active) && self.has_image_menu(active) {
@@ -533,7 +533,7 @@ impl RuntimeCore {
                 let path = n.path.clone();
                 let point = self.pointer_event(index, x, y).with_touch(false);
                 log_event!(self, "secondary press {path}");
-                f(app.states(), point, tx);
+                crate::text::lend(&mut self.text, || f(app.states(), point, tx));
                 return true;
             }
             if !self.node_disabled(index) && self.has_image_menu(index) {

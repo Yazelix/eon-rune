@@ -227,7 +227,7 @@ impl RuntimeCore {
     fn call_wheel(&mut self, app: &mut dyn AppDriver, path: &str, ev: WheelEvent, tx: &mut Tx) -> Option<bool> {
         let (i, f) = self.gesture_handler(path, |g| g.wheel.clone())?;
         let [x, y] = self.to_local(i, ev.x, ev.y);
-        let took = Tx::took(f(app.states(), WheelEvent { x, y, ..ev }, tx), tx);
+        let took = Tx::took(crate::text::lend(&mut self.text, || f(app.states(), WheelEvent { x, y, ..ev }, tx)), tx);
         if took && self.is_node_local_only(i) { tx.local_only = true; }
         Some(took)
     }
@@ -412,7 +412,7 @@ impl RuntimeCore {
     fn call_magnify(&mut self, app: &mut dyn AppDriver, path: &str, ev: MagnifyEvent, tx: &mut Tx) -> Option<bool> {
         let (i, f) = self.gesture_handler(path, |g| g.magnify.clone())?;
         let [x, y] = self.to_local(i, ev.x, ev.y);
-        let took = Tx::took(f(app.states(), MagnifyEvent { x, y, ..ev }, tx), tx);
+        let took = Tx::took(crate::text::lend(&mut self.text, || f(app.states(), MagnifyEvent { x, y, ..ev }, tx)), tx);
         if took && self.is_node_local_only(i) { tx.local_only = true; }
         Some(took)
     }
@@ -420,7 +420,7 @@ impl RuntimeCore {
     fn call_rotate(&mut self, app: &mut dyn AppDriver, path: &str, ev: RotateEvent, tx: &mut Tx) -> Option<bool> {
         let (i, f) = self.gesture_handler(path, |g| g.rotate.clone())?;
         let [x, y] = self.to_local(i, ev.x, ev.y);
-        let took = Tx::took(f(app.states(), RotateEvent { x, y, ..ev }, tx), tx);
+        let took = Tx::took(crate::text::lend(&mut self.text, || f(app.states(), RotateEvent { x, y, ..ev }, tx)), tx);
         if took && self.is_node_local_only(i) { tx.local_only = true; }
         Some(took)
     }
@@ -507,7 +507,7 @@ impl RuntimeCore {
             tx.button = button;
             for path in chain {
                 let taken = self.gesture_handler(&path, |g| g.button.clone()).map(|(i, f)| {
-                    let took = Tx::took(f(app.states(), button, tx), tx);
+                    let took = Tx::took(crate::text::lend(&mut self.text, || f(app.states(), button, tx)), tx);
                     if took && self.is_node_local_only(i) { tx.local_only = true; }
                     took
                 });
@@ -527,7 +527,7 @@ impl RuntimeCore {
             let taken = match gesture {
                 Gesture::SmartMagnify(x, y) => self.gesture_handler(&path, |g| g.smart_magnify.clone()).map(|(i, f)| {
                     let [x, y] = self.to_local(i, x, y);
-                    let took = Tx::took(f(app.states(), x, y, tx), tx);
+                    let took = Tx::took(crate::text::lend(&mut self.text, || f(app.states(), x, y, tx)), tx);
                     if took && self.is_node_local_only(i) { tx.local_only = true; }
                     took
                 }),

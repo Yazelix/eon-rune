@@ -93,7 +93,7 @@ impl RuntimeCore {
             return true;
         }
         // Ahead of fields too: route_key doesn't offer it again.
-        if app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) { return true; }
+        if app.playground_typing() && app.has_on_key() && Tx::took(crate::text::lend(&mut self.text, || app.on_key(ev, one)), one) { return true; }
         if !app.playground().is_some_and(|p| p.is_open()) { return false; }
         self.sync_region(app);
         if self.focused_input().is_some() { return self.filter_key(app, ev, one); }

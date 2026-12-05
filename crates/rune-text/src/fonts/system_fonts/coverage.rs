@@ -339,10 +339,31 @@ impl TextSystem {
             font_style,
             parley::FontWeight::new(style.weight),
         );
-        let primary_ids = self.active_family_ids(style.family, false);
-        let mut primary_cov = FamilyCoverage::from_ids(primary_ids, attributes);
-        let mut mono_cov = (!mono_spans.is_empty() && style.family != rune_core::tok::Family::Mono)
-            .then(|| FamilyCoverage::from_ids(self.active_family_ids(style.family, true), attributes));
+        // The run's own families' coverage, built on the first character the coverage cache lacks.
+        let mut primary_cov: Option<FamilyCoverage> = None;
+        let mut mono_cov: Option<FamilyCoverage> = None;
+        let has_mono_spans = !mono_spans.is_empty() && style.family != rune_core::tok::Family::Mono;
+        let weight_bits = style.weight.to_bits();
+        // Whether the run's own families (mono inside a mono span) cover `ch` at `idx`, kept in
+        // `Fallbacks::coverage_cache` across calls until a font load invalidates it.
+        macro_rules! run_covers {
+            ($idx:expr, $ch:expr) => {{
+                let in_mono = has_mono_spans && mono_spans.get($idx).is_some();
+                let cache_key = (style.family, in_mono, weight_bits, style.italic, $ch);
+                if let Some(&cached) = self.fallbacks.coverage_cache.get(&cache_key) {
+                    cached
+                } else {
+                    let cov = if in_mono {
+                        mono_cov.get_or_insert_with(|| FamilyCoverage::from_ids(self.active_family_ids(style.family, true), attributes))
+                    } else {
+                        primary_cov.get_or_insert_with(|| FamilyCoverage::from_ids(self.active_family_ids(style.family, false), attributes))
+                    };
+                    let result = cov.covers(&mut self.font_cx, $ch);
+                    self.fallbacks.coverage_cache.insert(cache_key, result);
+                    result
+                }
+            }};
+        }
         #[cfg(any(windows, all(test, not(target_arch = "wasm32"))))]
         let win_fast_enabled = self.windows_fast_path_dir().is_some();
         #[cfg(any(windows, all(test, not(target_arch = "wasm32"))))]
@@ -424,15 +445,7 @@ impl TextSystem {
                 continue;
             }
             if is_cjk(ch) {
-                let run_covered = if has_span_family {
-                    false
-                } else {
-                    let in_mono = !mono_spans.is_empty() && mono_spans.get(idx).is_some();
-                    match (in_mono, mono_cov.as_mut()) {
-                        (true, Some(cov)) => cov.covers(&mut self.font_cx, ch),
-                        _ => primary_cov.covers(&mut self.font_cx, ch),
-                    }
-                };
+                let run_covered = !has_span_family && run_covers!(idx, ch);
                 if run_covered {
                     continue;
                 }
@@ -544,19 +557,14 @@ impl TextSystem {
                 continue;
             }
             // An emoji by default (✅ ⚡) wants the colour emoji family as `U+FE0F` does.
-            emoji |= (ch == '\u{FE0F}' || fallback::is_emoji(ch.encode_utf8(&mut [0; 4]))) && self.emoji.is_none() && !self.fallbacks.asked.contains(&'\u{FE0F}');
+            emoji |= (ch as u32) >= fallback::MIN_ROUTE_CHAR
+                && (ch == '\u{FE0F}' || fallback::is_emoji(ch.encode_utf8(&mut [0; 4])))
+                && self.emoji.is_none()
+                && !self.fallbacks.asked.contains(&'\u{FE0F}');
             if needs_no_font(ch) {
                 continue;
             }
-            let covered = if has_span_family {
-                false
-            } else {
-                let in_mono = !mono_spans.is_empty() && mono_spans.get(idx).is_some();
-                match (in_mono, mono_cov.as_mut()) {
-                    (true, Some(cov)) => cov.covers(&mut self.font_cx, ch),
-                    _ => primary_cov.covers(&mut self.font_cx, ch),
-                }
-            };
+            let covered = !has_span_family && run_covers!(idx, ch);
             if covered {
                 #[cfg(any(windows, all(test, not(target_arch = "wasm32"))))]
                 if check_segoe_upgrade

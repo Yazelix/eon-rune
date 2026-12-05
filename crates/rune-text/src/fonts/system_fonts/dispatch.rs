@@ -134,6 +134,7 @@ impl TextSystem {
             if changed || self.font_files.len() > files_before {
                 self.drop_shaped_if_unresolved();
             }
+            self.fallbacks.invalidate_coverage();
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -174,6 +175,7 @@ impl TextSystem {
         if changed || self.font_files.len() > files_before {
             self.drop_shaped_if_unresolved();
         }
+        self.fallbacks.invalidate_coverage();
     }
 
     pub(super) fn load_cjk_fallback_maybe_async(
@@ -283,6 +285,7 @@ impl TextSystem {
         if self.record_system_cjk_ids(added) || self.font_files.len() > files_before {
             self.drop_shaped_if_unresolved();
         }
+        self.fallbacks.invalidate_coverage();
     }
 
     #[cfg(not(windows))]
@@ -340,6 +343,7 @@ impl TextSystem {
             {
                 self.drop_shaped_if_unresolved();
             }
+            self.fallbacks.invalidate_coverage();
             return true;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -401,6 +405,7 @@ impl TextSystem {
                     for name in present_families(&mut self.font_cx.collection, &self.family_aliases, super::EMOJI_FAMILIES) {
                         self.push_symbol_family(name, true);
                     }
+                    self.fallbacks.invalidate_coverage();
                 }
                 #[cfg(windows)]
                 self.add_symbol_entries(entries);
@@ -456,6 +461,7 @@ impl TextSystem {
             if changed {
                 self.drop_shaped_if_unresolved();
             }
+            self.fallbacks.invalidate_coverage();
             return true;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -479,6 +485,7 @@ impl TextSystem {
         if changed {
             self.drop_shaped_if_unresolved();
         }
+        self.fallbacks.invalidate_coverage();
         true
     }
 
@@ -663,6 +670,7 @@ impl TextSystem {
             if changed {
                 self.drop_shaped_if_unresolved();
             }
+            self.fallbacks.invalidate_coverage();
             return self.system_mono.as_deref().unwrap_or_default();
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -682,6 +690,7 @@ impl TextSystem {
         if changed {
             self.drop_shaped_if_unresolved();
         }
+        self.fallbacks.invalidate_coverage();
         self.system_mono.as_deref().unwrap_or_default()
     }
 
@@ -691,6 +700,12 @@ impl TextSystem {
         }
         if !emoji_mode && self.installed_lists.contains(list) {
             return;
+        }
+        if !emoji_mode && !list.contains(',') {
+            let trimmed = list.trim().trim_matches(|c| c == '"' || c == '\'');
+            if !trimmed.is_empty() && self.font_cx.collection.family_id(trimmed).is_some() {
+                return;
+            }
         }
         #[cfg(test)]
         if !emoji_mode {
@@ -749,6 +764,7 @@ impl TextSystem {
         if changed {
             self.sync_cjk_fallbacks();
             self.drop_shaped_if_unresolved();
+            self.fallbacks.invalidate_coverage();
         }
     }
 }
