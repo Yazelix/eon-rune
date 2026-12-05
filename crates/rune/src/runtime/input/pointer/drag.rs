@@ -180,7 +180,7 @@ impl RuntimeCore {
         let (press, activation) = (held.at, held.activation);
         let Some(i) = self.live_index(&path) else { return false };
         let Some(f) = self.tree.nodes[i].handlers.drag_out.clone() else { return false };
-        let Some(item) = f(app.states_ref()).filter(|item| !item.is_empty()) else { return false };
+        let Some(item) = crate::text::lend(&mut self.text, || f(app.states_ref())).filter(|item| !item.is_empty()) else { return false };
         let n = &self.tree.nodes[i];
         let r = self.paint.drawn.get(i).copied().unwrap_or_else(|| self.target_rect_in_window(i));
         let clip = self.screen_clip_of_parent(n.parent).map(|v| v / self.env.scale);

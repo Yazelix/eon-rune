@@ -136,7 +136,7 @@ impl RuntimeCore {
         if let (Some(field), Some(id)) = (request.field, picked) {
             self.field_menu_pick(app, *field, id, &mut one);
         }
-        (request.on_pick)(app.states(), picked, &mut one);
+        crate::text::lend(&mut self.text, || (request.on_pick)(app.states(), picked, &mut one));
         let local_only = one.stays_local() || field_local;
         merge(out_tx, one);
         self.commit.dirty = true;

@@ -476,10 +476,10 @@ impl RuntimeCore {
             return Some(false);
         }
         if !self.panic_recovery_enabled() {
-            let changed = crate::tooling::perf_warn::timed("poll", || app.poll(clock, one));
+            let changed = crate::text::lend(&mut self.text, || crate::tooling::perf_warn::timed("poll", || app.poll(clock, one)));
             return Some(self.frame.record_poll(changed));
         }
-        match catch_unwind(AssertUnwindSafe(|| crate::tooling::perf_warn::timed("poll", || app.poll(clock, one)))) {
+        match catch_unwind(AssertUnwindSafe(|| crate::text::lend(&mut self.text, || crate::tooling::perf_warn::timed("poll", || app.poll(clock, one))))) {
             Ok(changed) => Some(self.frame.record_poll(changed)),
             Err(payload) => {
                 self.handle_caught_panic(app, PanicPhase::Poll, payload);

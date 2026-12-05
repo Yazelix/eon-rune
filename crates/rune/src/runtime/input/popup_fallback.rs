@@ -397,7 +397,7 @@ impl RuntimeCore {
                         let mut one = self.transaction(app);
                         one.cold_mut().popup_menu_opened = true;
                         if self.panic_recovery_enabled() {
-                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.on_popup_menu(request.clone(), &mut one))) {
+                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::text::lend(&mut self.text, || app.on_popup_menu(request.clone(), &mut one)))) {
                                 Ok(()) => {
                                     if !one.stays_local() { app.notify_state_changed(); }
                                     merge(post_tx, one);
@@ -410,7 +410,7 @@ impl RuntimeCore {
                                 }
                             }
                         } else {
-                            app.on_popup_menu(request.clone(), &mut one);
+                            crate::text::lend(&mut self.text, || app.on_popup_menu(request.clone(), &mut one));
                             if !one.stays_local() { app.notify_state_changed(); }
                             merge(post_tx, one);
                             self.latch_requests(app, post_tx);

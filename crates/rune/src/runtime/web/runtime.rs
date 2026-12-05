@@ -449,12 +449,12 @@ impl RuntimeCore {
             (e.anchor, e.focus)
         };
         if changed {
-            if let Some(cb) = change { cb(app.states(), &mut tx); }
+            if let Some(cb) = change { crate::text::lend(&mut self.text, || cb(app.states(), &mut tx)); }
             access(app.states()).mark_edited();
             self.commit.dirty = true;
         }
         if before_sel != after_sel {
-            if let Some(cb) = selection_change { cb(app.states(), &mut tx); }
+            if let Some(cb) = selection_change { crate::text::lend(&mut self.text, || cb(app.states(), &mut tx)); }
             self.commit.dirty = true;
         }
         merge(&mut self.frame.pending, tx);

@@ -365,13 +365,15 @@ impl RuntimeCore {
             match effect {
                 AppImeEffect::ClearPreedit => {
                     self.kbd.clear_ime_key_up();
-                    cleared |= app.on_ime(&Ime::Preedit(String::new(), None, Vec::new()), one);
+                    cleared |= crate::text::lend(&mut self.text, || {
+                        app.on_ime(&Ime::Preedit(String::new(), None, Vec::new()), one)
+                    });
                 }
             }
         }
         if !self.edit.app_ime_composing() {
             self.edit.app_ime_owner = None;
         }
-        cleared | app.on_ime(ev, one)
+        cleared | crate::text::lend(&mut self.text, || app.on_ime(ev, one))
     }
 }

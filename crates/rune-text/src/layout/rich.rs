@@ -271,6 +271,25 @@ impl TextSystem {
         self.layout_inline_with(text, spans, &[], style, scale, max_width, options)
     }
 
+    /// Probes the layout cache for an existing [`Self::layout_rich_with`] entry without shaping,
+    /// breaking lines, or inserting into the cache.
+    #[doc(hidden)]
+    pub fn cached_layout_rich_with(
+        &mut self,
+        text: &str,
+        spans: &[Span],
+        style: TextStyle,
+        scale: f32,
+        max_width: Option<f32>,
+        options: RichLayoutOptions,
+    ) -> Option<Rc<Layout<Ink>>> {
+        self.follow_language();
+        self.follow_script_fonts();
+        let spec = TextInput { mono_tab_columns: options.mono_tab_columns, line_height_mode: options.line_height_mode, wrap_anywhere: options.wrap_anywhere, dir: options.text_dir(), ..TextInput::plain(text, spans, style) };
+        let (_, key) = super::shape::input_keys(&spec, scale, max_width, options.align, options.wrap_anywhere);
+        self.layouts.get(&key).map(|entry| entry.value.clone())
+    }
+
     /// [`layout_rich_with`](Self::layout_rich_with) with per-range [`SpanStyle`] font family
     /// and OpenType feature overrides.
     #[allow(clippy::too_many_arguments)]

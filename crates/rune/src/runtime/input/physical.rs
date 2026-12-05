@@ -327,7 +327,7 @@ impl RuntimeCore {
         if !app.has_on_mods() { return false; }
         let Some(mods) = self.kbd.take_mods_changed() else { return false };
         let mut one = self.transaction(app);
-        if !app.on_mods(mods, &mut one) { return false; }
+        if !crate::text::lend(&mut self.text, || app.on_mods(mods, &mut one)) { return false; }
         fold_live(live, true, &one);
         fold_local(local, true, &one);
         merge(tx, one);
@@ -343,7 +343,7 @@ impl RuntimeCore {
             key_fallback,
             ..self.transaction(app)
         };
-        let consumed = Tx::took(handler(app.states(), event, &mut one), &mut one);
+        let consumed = Tx::took(crate::text::lend(&mut self.text, || handler(app.states(), event, &mut one)), &mut one);
         if consumed && node_local { one.local_only = true; }
         fold_live(live, consumed, &one);
         fold_local(local, consumed, &one);
@@ -356,7 +356,7 @@ impl RuntimeCore {
         let Some(f) = self.tree.nodes[i].focus.focus_lost.clone() else { return false };
         let node_local = self.is_node_local_only(i);
         let mut one = self.transaction(app);
-        f(app.states(), &mut one);
+        crate::text::lend(&mut self.text, || f(app.states(), &mut one));
         if node_local { one.local_only = true; }
         fold_live(live, true, &one);
         fold_local(local, true, &one);

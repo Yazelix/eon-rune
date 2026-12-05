@@ -32,6 +32,9 @@ pub(crate) struct Lazy {
 #[doc(hidden)]
 pub struct AsciiLine {
     pub advance: [f32; 95],
+    /// Font-table-proven per-byte (`0x20..0x7f`) upper-bound advances in device px (`hmtx` +
+    /// bounded `GSUB`/`GPOS`/`kern`), or `None` when the face's tables cannot be proven bounded.
+    upper_advance: Option<[f32; 95]>,
     /// The widest character's advance: a line this many times its length that fits needs no sum.
     pub(crate) widest: f32,
     pub height: f32,
@@ -55,6 +58,26 @@ pub(super) fn printable(s: &[u8]) -> bool {
 }
 
 impl AsciiLine {
+    /// Font-table-proven upper bound on Parley's `full_width()` (device px) for a printable ASCII
+    /// string (`0x20..0x7f` only; rejects control bytes `0x00..0x1f`, `0x7f`, and non-ASCII).
+    /// Returns `None` if `text` contains any non-printable-ASCII byte or if the face's OpenType
+    /// tables could not be conservatively bounded.
+    #[doc(hidden)]
+    pub fn max_width(&self, text: &str) -> Option<f32> {
+        let upper = self.upper_advance.as_ref()?;
+        if text.is_empty() {
+            return Some(self.empty.full_width());
+        }
+        let mut w = 0.25f32;
+        for b in text.bytes() {
+            if !(0x20..0x7f).contains(&b) {
+                return None;
+            }
+            w += upper[(b - 0x20) as usize];
+        }
+        Some(w)
+    }
+
     /// `words`' height and width when they're printable ASCII that fits on one line at
     /// `max_width`, with room to spare for what kerning and ligatures do to the sum. A line no
     /// wider than `floor` however wide its characters (a wider line beside it, whose width only
@@ -149,7 +172,8 @@ impl TextSystem {
 
     /// Printable ASCII in `style` at `scale`, measured once: None when its characters don't all
     /// come from one font, whose one line is then not every ASCII line's.
-    pub(crate) fn ascii_line(&mut self, style: TextStyle, scale: f32, wrap_anywhere: bool) -> Option<Rc<AsciiLine>> {
+    #[doc(hidden)]
+    pub fn ascii_line(&mut self, style: TextStyle, scale: f32, wrap_anywhere: bool) -> Option<Rc<AsciiLine>> {
         let key = {
             let mut h = hash::KeyHasher::default();
             (hash::text_hash("", &[], style, scale, None), wrap_anywhere).hash(&mut h);
@@ -171,9 +195,19 @@ impl TextSystem {
                 if r.len() != 1 || !(0x20..0x7f).contains(&b) { return None; }
                 advance[(b - 0x20) as usize] = cluster.advance();
             }
+            let font = run.font();
+            let coords: Vec<i16> = run.normalized_coords().iter().map(|c| c.to_bits()).collect();
+            let upper_advance = super::ascii_bound::compute_upper_advance(
+                font.data.as_ref(),
+                font.index,
+                &coords,
+                run.font_size(),
+                run.synthesis().embolden(),
+                style,
+            );
             advance.iter().all(|a| a.is_finite()).then(|| {
                 let (widest, narrowest) = (advance.iter().copied().fold(0.0, f32::max), advance.iter().copied().fold(f32::INFINITY, f32::min));
-                Rc::new(AsciiLine { advance, widest, height: l.height(), fixed_pitch: (widest - narrowest).abs() <= 1e-4, empty })
+                Rc::new(AsciiLine { advance, upper_advance, widest, height: l.height(), fixed_pitch: (widest - narrowest).abs() <= 1e-4, empty })
             })
         })();
         if self.ascii.len() >= 512 && !self.ascii.contains_key(&key) {

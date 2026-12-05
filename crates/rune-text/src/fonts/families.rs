@@ -216,6 +216,7 @@ impl TextSystem {
         self.primary_traks.clear();
         self.primary_axes.clear();
         self.glyph_cache.clear();
+        self.fallbacks.invalidate_coverage();
     }
 
     /// Drops shaped caches after synchronous fallback registration only when an earlier layout in

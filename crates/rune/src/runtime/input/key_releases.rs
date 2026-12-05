@@ -168,7 +168,7 @@ impl RuntimeCore {
             chain.sort_by_key(|i| shared.iter().position(|s| s == i).map_or(0, |p| p + 1));
         }
         for i in chain {
-            if let Some(f) = self.tree.nodes[i].focus.key_up.clone() && Tx::took(f(app.states(), ev, tx), tx) {
+            if let Some(f) = self.tree.nodes[i].focus.key_up.clone() && Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, tx)), tx) {
                 if self.is_node_local_only(i) { tx.local_only = true; }
                 if secure { log_event!(self, "key-up [redacted]") } else { log_event!(self, "key-up {:?}", ev.key) }
                 return true;

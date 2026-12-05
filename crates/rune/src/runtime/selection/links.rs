@@ -612,7 +612,7 @@ impl RuntimeCore {
         }) else { return false };
         let prev = tx.replace_link_rect(self.link_first_rect(i, k));
         log_event!(self, "link {path} {id}");
-        (f.0)(app.states(), &id, tx);
+        crate::text::lend(&mut self.text, || (f.0)(app.states(), &id, tx));
         tx.replace_link_rect(prev);
         true
     }
@@ -631,7 +631,7 @@ impl RuntimeCore {
             Some((t.cold.on_link_secondary.clone()?, t.cold.links.get(k)?.id.clone()))
         }) else { return false };
         log_event!(self, "link secondary {path} {id}");
-        (f.0)(app.states(), &id, point.window(), tx);
+        crate::text::lend(&mut self.text, || (f.0)(app.states(), &id, point.window(), tx));
         true
     }
 
@@ -658,7 +658,7 @@ impl RuntimeCore {
             }).flatten()
         };
         let Some(f) = live.or(gone).or_else(exiting) else { return false };
-        (f.0)(app.states(), url, rect, tx);
+        crate::text::lend(&mut self.text, || (f.0)(app.states(), url, rect, tx));
         true
     }
 

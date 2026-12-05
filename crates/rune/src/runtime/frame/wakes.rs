@@ -115,7 +115,7 @@ impl RuntimeCore {
             if app.has_on_focus() {
                 let (mut one, stall) = self.begin_update(app);
                 if self.panic_recovery_enabled() {
-                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.on_focus(focused, &mut one))) {
+                    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::text::lend(&mut self.text, || app.on_focus(focused, &mut one)))) {
                         Ok(()) => { self.finish_update(app, stall, one, true, false); }
                         Err(payload) => {
                             drop(one);
@@ -124,7 +124,7 @@ impl RuntimeCore {
                         }
                     }
                 } else {
-                    app.on_focus(focused, &mut one);
+                    crate::text::lend(&mut self.text, || app.on_focus(focused, &mut one));
                     self.finish_update(app, stall, one, true, false);
                 }
             }

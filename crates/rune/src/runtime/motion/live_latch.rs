@@ -554,7 +554,7 @@ impl RuntimeCore {
         if changed && self.commit.commits > 0 && app.has_on_visibility() {
             let (mut one, stall) = self.begin_update(app);
             if self.panic_recovery_enabled() {
-                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.on_visibility(visible, &mut one))) {
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::text::lend(&mut self.text, || app.on_visibility(visible, &mut one)))) {
                     Ok(()) => { self.finish_update(app, stall, one, true, false); }
                     Err(payload) => {
                         drop(one);
@@ -563,7 +563,7 @@ impl RuntimeCore {
                     }
                 }
             } else {
-                app.on_visibility(visible, &mut one);
+                crate::text::lend(&mut self.text, || app.on_visibility(visible, &mut one));
                 self.finish_update(app, stall, one, true, false);
             }
         }

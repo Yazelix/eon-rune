@@ -74,7 +74,7 @@ impl RuntimeCore {
         if tx.key_repeat { tx.local_only = true; return true; }
         let f = self.tree.nodes[i].handlers.on_press.clone().unwrap();
         log_event!(self, "default {}", self.tree.nodes[i].path);
-        f(app.states(), tx);
+        crate::text::lend(&mut self.text, || f(app.states(), tx));
         if self.is_node_local_only(i) { tx.local_only = true; }
         true
     }
@@ -146,7 +146,7 @@ impl RuntimeCore {
                 if tx.key_repeat { tx.local_only = true; return true; }
                 self.kbd.focus.step(focus_machine::FocusEvent::Navigated);
                 if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() {
-                    f(app.states(), tx);
+                    crate::text::lend(&mut self.text, || f(app.states(), tx));
                     if self.is_node_local_only(i) { tx.local_only = true; }
                 } else {
                     tx.local_only = true;
@@ -167,7 +167,7 @@ impl RuntimeCore {
             if repeat { tx.local_only = true; return true; }
             if let Some(f) = self.tree.nodes[i].handlers.modal.as_ref().and_then(|m| m.dismiss.clone()) {
                 self.set_focus(app, None, self.kbd.focus.keyboard());
-                f(app.states(), tx);
+                crate::text::lend(&mut self.text, || f(app.states(), tx));
                 if self.is_node_local_only(i) { tx.local_only = true; }
             } else {
                 tx.local_only = true;
@@ -258,13 +258,13 @@ impl RuntimeCore {
                 _ => None,
             };
             if let Some(delta) = delta {
-                step(app.states(), delta, tx);
+                crate::text::lend(&mut self.text, || step(app.states(), delta, tx));
                 if self.is_node_local_only(i) { tx.local_only = true; }
                 return true;
             }
             if matches!(ev.key, Key::Home | Key::End) {
                 let Some(f) = self.tree.nodes[i].focus.step_limit.clone() else { return false };
-                f(app.states(), ev.key == Key::End, tx);
+                crate::text::lend(&mut self.text, || f(app.states(), ev.key == Key::End, tx));
                 if self.is_node_local_only(i) { tx.local_only = true; }
                 return true;
             }
@@ -318,7 +318,7 @@ impl RuntimeCore {
                     self.set_focus(app, Some(path.clone()), true);
                     tx.cold_mut().scroll_to.push(crate::runtime::ScrollReveal::into_view(None, path));
                     if let Some(f) = action {
-                        f(app.states(), tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), tx));
                         if self.is_node_local_only(target) { tx.local_only = true; }
                     } else {
                         tx.local_only = true;
@@ -330,7 +330,7 @@ impl RuntimeCore {
             // A popup button opens on its arrows as well as Space (NSPopUpButton).
             if repeat { tx.local_only = true; return true; }
             if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() {
-                f(app.states(), tx);
+                crate::text::lend(&mut self.text, || f(app.states(), tx));
                 if self.is_node_local_only(i) { tx.local_only = true; }
             } else {
                 tx.local_only = true;
@@ -357,7 +357,7 @@ impl RuntimeCore {
                 return true;
             }
             if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() {
-                f(app.states(), tx);
+                crate::text::lend(&mut self.text, || f(app.states(), tx));
                 if self.is_node_local_only(i) { tx.local_only = true; }
             } else {
                 tx.local_only = true;
