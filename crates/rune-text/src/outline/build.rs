@@ -8,10 +8,26 @@
 //! radius and the shader applies `r` per pixel. A connector is a line between two moved copies of
 //! one point, owned by a single band.
 
+use std::cell::RefCell;
+
 use swash::zeno::Command;
 
 /// A flat quadratic: x0, y0, cx, cy, x1, y1.
 type Quad = [f64; 6];
+
+/// Reusable per-thread scratch buffers for [`build`], avoiding ~30-40 heap allocations per glyph.
+#[derive(Default)]
+struct Scratch {
+    contours: Vec<Quad>,
+    contour_ranges: Vec<(usize, usize)>,
+    elements: Vec<Element>,
+    pieces: Vec<(Quad, u32)>,
+    buckets: Vec<Vec<(usize, f64)>>,
+}
+
+thread_local! {
+    static SCRATCH: RefCell<Scratch> = RefCell::new(Scratch::default());
+}
 
 /// Pieces per band the bands aim for.
 const TARGET_PER_BAND: usize = 10;
@@ -33,19 +49,43 @@ pub(crate) struct Built {
 /// Builds `commands` (y up, `unit` font units each) leaning `skew` (tan of the oblique angle),
 /// or None for an empty outline.
 pub(crate) fn build(commands: impl Iterator<Item = Command>, unit: f64, skew: f64) -> Option<Built> {
-    let contours = contours(commands, unit, skew);
-    if contours.iter().all(|c| c.is_empty()) {
-        return None;
-    }
-    let contours = if signed_area(&contours) < 0.0 { reverse(contours) } else { contours };
-    let mut elements = Vec::new();
-    for contour in &contours {
-        dilation_elements(contour, &mut elements);
-    }
-    let bbox = contours.iter().flatten().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, q| {
-        [b[0].min(q[0]).min(q[2]).min(q[4]), b[1].min(q[1]).min(q[3]).min(q[5]), b[2].max(q[0]).max(q[2]).max(q[4]), b[3].max(q[1]).max(q[3]).max(q[5])]
-    });
-    (bbox[2] >= bbox[0] && bbox[3] >= bbox[1]).then(|| Built { texels: bands(&elements, bbox[1], bbox[3]), bbox: bbox.map(|v| v as f32), upem: 0.0 })
+    SCRATCH.with_borrow_mut(|s| {
+        contours_into(commands, unit, skew, &mut s.contours, &mut s.contour_ranges);
+        if s.contours.is_empty() {
+            return None;
+        }
+        let mut area = 0.0f64;
+        let mut bbox = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for q in &s.contours {
+            area += 2.0 * (q[0] * q[3] - q[1] * q[2])
+                + (q[0] * q[5] - q[1] * q[4])
+                + 2.0 * (q[2] * q[5] - q[3] * q[4]);
+            bbox = [
+                bbox[0].min(q[0]).min(q[2]).min(q[4]),
+                bbox[1].min(q[1]).min(q[3]).min(q[5]),
+                bbox[2].max(q[0]).max(q[2]).max(q[4]),
+                bbox[3].max(q[1]).max(q[3]).max(q[5]),
+            ];
+        }
+        if area < 0.0 {
+            for &(start, end) in &s.contour_ranges {
+                let slice = &mut s.contours[start..end];
+                slice.reverse();
+                for q in slice {
+                    *q = [q[4], q[5], q[2], q[3], q[0], q[1]];
+                }
+            }
+        }
+        s.elements.clear();
+        for &(start, end) in &s.contour_ranges {
+            dilation_elements(&s.contours[start..end], &mut s.pieces, &mut s.elements);
+        }
+        (bbox[2] >= bbox[0] && bbox[3] >= bbox[1]).then(|| Built {
+            texels: bands(&s.elements, bbox[1], bbox[3], &mut s.buckets),
+            bbox: bbox.map(|v| v as f32),
+            upem: 0.0,
+        })
+    })
 }
 
 /// One drawn element: a moved monotone piece, or a connector at `q[0..2]`.
@@ -60,48 +100,53 @@ impl Element {
     fn x_max(&self) -> f64 { self.q[0].max(self.q[2]).max(self.q[4]) }
 }
 
-/// The contours of `commands` as quads, cubics split into quads within a tenth of a font unit,
-/// each closed by a line back to its start. That line has zero length where the contour already
-/// ends on its start, and stays: CoreGraphics' dilator emits it too.
-fn contours(commands: impl Iterator<Item = Command>, unit: f64, skew: f64) -> Vec<Vec<Quad>> {
+/// The contours of `commands` as flat quads + contour slices, cubics split into quads within a
+/// tenth of a font unit, each closed by a line back to its start.
+fn contours_into(
+    commands: impl Iterator<Item = Command>,
+    unit: f64,
+    skew: f64,
+    out: &mut Vec<Quad>,
+    ranges: &mut Vec<(usize, usize)>,
+) {
+    out.clear();
+    ranges.clear();
     let p = |v: swash::zeno::Point| [(v.x as f64 + v.y as f64 * skew) * unit, v.y as f64 * unit];
-    let mut out: Vec<Vec<Quad>> = Vec::new();
-    let (mut cur, mut start, mut open) = ([0.0; 2], [0.0; 2], false);
-    let close = |out: &mut Vec<Vec<Quad>>, cur: [f64; 2], start: [f64; 2]| {
-        if let Some(c) = out.last_mut() && !c.is_empty() {
-            c.push([cur[0], cur[1], (cur[0] + start[0]) / 2.0, (cur[1] + start[1]) / 2.0, start[0], start[1]]);
+    let (mut cur, mut start, mut open, mut c_start) = ([0.0; 2], [0.0; 2], false, 0usize);
+    let close = |out: &mut Vec<Quad>, ranges: &mut Vec<(usize, usize)>, c_start: usize, cur: [f64; 2], start: [f64; 2]| {
+        if out.len() > c_start {
+            out.push([cur[0], cur[1], (cur[0] + start[0]) / 2.0, (cur[1] + start[1]) / 2.0, start[0], start[1]]);
+            ranges.push((c_start, out.len()));
         }
     };
     for command in commands {
         match command {
             Command::MoveTo(a) => {
-                if open { close(&mut out, cur, start); }
-                (cur, start, open) = (p(a), p(a), true);
-                out.push(Vec::new());
+                if open { close(out, ranges, c_start, cur, start); }
+                (cur, start, open, c_start) = (p(a), p(a), true, out.len());
             }
             Command::LineTo(a) => {
                 let a = p(a);
-                if let Some(c) = out.last_mut() { c.push([cur[0], cur[1], (cur[0] + a[0]) / 2.0, (cur[1] + a[1]) / 2.0, a[0], a[1]]); }
+                if open { out.push([cur[0], cur[1], (cur[0] + a[0]) / 2.0, (cur[1] + a[1]) / 2.0, a[0], a[1]]); }
                 cur = a;
             }
             Command::QuadTo(c1, a) => {
                 let (c1, a) = (p(c1), p(a));
-                if let Some(c) = out.last_mut() { c.push([cur[0], cur[1], c1[0], c1[1], a[0], a[1]]); }
+                if open { out.push([cur[0], cur[1], c1[0], c1[1], a[0], a[1]]); }
                 cur = a;
             }
             Command::CurveTo(c1, c2, a) => {
                 let (c1, c2, a) = (p(c1), p(c2), p(a));
-                if let Some(c) = out.last_mut() { cubic_quads([cur, c1, c2, a], c); }
+                if open { cubic_quads([cur, c1, c2, a], out); }
                 cur = a;
             }
             Command::Close => {
-                if open { close(&mut out, cur, start); }
+                if open { close(out, ranges, c_start, cur, start); }
                 (cur, open) = (start, false);
             }
         }
     }
-    if open { close(&mut out, cur, start); }
-    out
+    if open { close(out, ranges, c_start, cur, start); }
 }
 
 /// A cubic as quadratics, as many as keep the error under `TOLERANCE` font units.
@@ -145,37 +190,23 @@ fn cubic_quads(p: [[f64; 2]; 4], out: &mut Vec<Quad>) {
     }
 }
 
-/// The glyph's signed area: positive when its outer contours run anticlockwise (y up).
-fn signed_area(contours: &[Vec<Quad>]) -> f64 {
-    // Green's theorem on each quadratic, exactly: ∫ p × p' dt = (2 p0×p1 + p0×p2 + 2 p1×p2) / 3.
-    let cross = |ax: f64, ay: f64, bx: f64, by: f64| ax * by - ay * bx;
-    contours.iter().flatten().map(|q| {
-        2.0 * cross(q[0], q[1], q[2], q[3]) + cross(q[0], q[1], q[4], q[5]) + 2.0 * cross(q[2], q[3], q[4], q[5])
-    }).sum::<f64>() / 6.0
-}
-
-/// Every contour run backwards, so holes keep winding against the outer contours.
-fn reverse(contours: Vec<Vec<Quad>>) -> Vec<Vec<Quad>> {
-    contours.into_iter().map(|c| c.into_iter().rev().map(|q| [q[4], q[5], q[2], q[3], q[0], q[1]]).collect()).collect()
-}
-
 /// A contour's moved pieces and the bevels between them. The last piece is the closing line, or
 /// a point where the contour already ended on its start: CoreGraphics moves that point up by r
 /// alone, which shapes the bevel at the start.
-fn dilation_elements(contour: &[Quad], out: &mut Vec<Element>) {
+fn dilation_elements(contour: &[Quad], pieces: &mut Vec<(Quad, u32)>, out: &mut Vec<Element>) {
     if contour.is_empty() {
         return;
     }
-    let mut pieces: Vec<(Quad, u32)> = Vec::new();
+    pieces.clear();
     for q in contour {
         let degenerate = q[0] == q[4] && q[1] == q[5];
         if degenerate {
             pieces.push((*q, code(0, 1)));
             continue;
         }
-        let mut split = Vec::with_capacity(3);
-        monotone(q, &mut split);
-        for s in split {
+        let mut split = [[0.0f64; 6]; 3];
+        let count = monotone(q, &mut split);
+        for &s in &split[..count] {
             pieces.push((s, direction_code(&s)));
         }
     }
@@ -222,8 +253,8 @@ fn subdivide(q: &Quad, t: f64) -> (Quad, Quad) {
     ([q[0], q[1], x01, y01, xm, ym], [xm, ym, x12, y12, q[4], q[5]])
 }
 
-/// `geometry.js` `pushMonotonePieces`: `q` split at its x and y extrema.
-fn monotone(q: &Quad, out: &mut Vec<Quad>) {
+/// `geometry.js` `pushMonotonePieces`: `q` split at its x and y extrema into `out` (at most 3).
+fn monotone(q: &Quad, out: &mut [Quad; 3]) -> usize {
     let (tx, ty) = (extremum_t(q[0], q[2], q[4]), extremum_t(q[1], q[3], q[5]));
     let (first, second) = match (tx, ty) {
         (Some(a), Some(b)) => (Some(a.min(b)), Some(a.max(b))),
@@ -231,51 +262,66 @@ fn monotone(q: &Quad, out: &mut Vec<Quad>) {
     };
     let mut rest = *q;
     let mut consumed = 0.0;
+    let mut len = 0;
     for t in [first, second].into_iter().flatten() {
         let local = (t - consumed) / (1.0 - consumed);
         if !(local > 0.0 && local < 1.0) {
             continue;
         }
         let (l, r) = subdivide(&rest, local);
-        out.push(l);
+        out[len] = l;
+        len += 1;
         rest = r;
         consumed = t;
     }
-    out.push(rest);
+    out[len] = rest;
+    len + 1
 }
 
 /// The record's texels: a header `[band base, band count, y0, 1 / band height]`, one texel per
 /// band `[first element, count]`, then each band's elements, two texels each:
 /// `[p0, p1]`, `[p2, code, right edge]`. Element and band offsets are relative to the header.
-fn bands(elements: &[Element], y0: f64, y1: f64) -> Vec<[u32; 4]> {
+fn bands(elements: &[Element], y0: f64, y1: f64, buckets: &mut Vec<Vec<(usize, f64)>>) -> Vec<[u32; 4]> {
     let n = elements.len();
     let r = if n <= TARGET_PER_BAND { 1 } else { n.div_ceil(TARGET_PER_BAND).min(MAX_BANDS) };
     let inv_h = if r > 1 && y1 > y0 { r as f64 / (y1 - y0) } else { 0.0 };
     let r = if inv_h == 0.0 { 1 } else { r };
     let band = |y: f64| if inv_h == 0.0 { 0 } else { (((y - y0) * inv_h).floor().max(0.0) as usize).min(r - 1) };
-    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); r];
+    if buckets.len() < r {
+        buckets.resize_with(r, Vec::new);
+    }
+    for bucket in &mut buckets[..r] {
+        bucket.clear();
+    }
+    let mut total_entries = 0usize;
     for (k, e) in elements.iter().enumerate() {
         let (lo, hi) = e.y_range();
+        let xmax = e.x_max();
         if e.connector() {
-            buckets[band(lo)].push(k);
+            buckets[band(lo)].push((k, xmax));
+            total_entries += 1;
             continue;
         }
-        for bucket in &mut buckets[band(lo)..=band(hi)] {
-            bucket.push(k);
+        let b0 = band(lo);
+        let b1 = band(hi);
+        for bucket in &mut buckets[b0..=b1] {
+            bucket.push((k, xmax));
         }
+        total_entries += b1 - b0 + 1;
     }
     let f = |v: f64| (v as f32).to_bits();
-    let mut texels = vec![[1, r as u32, f(y0), (inv_h as f32).to_bits()]];
+    let mut texels = Vec::with_capacity(1 + r + total_entries * 2);
+    texels.push([1, r as u32, f(y0), (inv_h as f32).to_bits()]);
     texels.resize(1 + r, [0; 4]);
-    for (b, bucket) in buckets.iter_mut().enumerate() {
+    for (b, bucket) in buckets[..r].iter_mut().enumerate() {
         if bucket.len() > SORT_MIN {
-            bucket.sort_by(|&a, &c| elements[c].x_max().total_cmp(&elements[a].x_max()));
+            bucket.sort_by(|a, c| c.1.total_cmp(&a.1));
         }
         texels[1 + b] = [texels.len() as u32, bucket.len() as u32, 0, 0];
-        for &k in bucket.iter() {
+        for &(k, xmax) in bucket.iter() {
             let e = &elements[k];
             texels.push([f(e.q[0]), f(e.q[1]), f(e.q[2]), f(e.q[3])]);
-            texels.push([f(e.q[4]), f(e.q[5]), e.code, f(e.x_max())]);
+            texels.push([f(e.q[4]), f(e.q[5]), e.code, f(xmax)]);
         }
     }
     texels

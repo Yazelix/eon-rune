@@ -380,7 +380,7 @@ impl RuntimeCore {
                 for effect in effects {
                     if matches!(effect, PopupFallbackEffect::Deliver) {
                         post_tx.cold_mut().popup_menu_opened = true;
-                        app.on_popup_menu(request.clone(), post_tx);
+                        crate::text::lend(&mut self.text, || app.on_popup_menu(request.clone(), post_tx));
                         self.latch_requests(app, post_tx);
                     }
                 }

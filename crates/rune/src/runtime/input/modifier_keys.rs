@@ -261,11 +261,11 @@ impl RuntimeCore {
         if !self.kbd.modifier_keys() { return false; }
         one.key_repeat = false;
         let app_first = self.kbd.focus.path().is_none();
-        if app_first && app.has_on_key() && Tx::took(app.on_key(ev, one), one) { return true; }
+        if app_first && app.has_on_key() && Tx::took(crate::text::lend(&mut self.text, || app.on_key(ev, one)), one) { return true; }
         if self.run_input_key(app, ev, one) {
             return true;
         }
-        if !app_first && app.has_on_key() && Tx::took(app.on_key(ev, one), one) {
+        if !app_first && app.has_on_key() && Tx::took(crate::text::lend(&mut self.text, || app.on_key(ev, one)), one) {
             log_event!(self, "key {:?}", ev.key);
             return true;
         }

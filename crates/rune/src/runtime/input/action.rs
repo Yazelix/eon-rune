@@ -379,7 +379,7 @@ impl RuntimeCore {
             Action::WindowFocus(focused) => {
                 if !focused { self.kbd.clear_held(); }
                 let Some(f) = self.tree.nodes.get(self.app_root()).and_then(|n| n.handlers.on_window_focus.clone()) else { return false };
-                f(app.states(), focused, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), focused, &mut one));
                 true
             }
             Action::Physical(event, fallback) => {
@@ -409,60 +409,60 @@ impl RuntimeCore {
             Action::Dismiss(path) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.modal.as_ref().and_then(|m| m.dismiss.clone())) else { return false };
                 self.set_focus(app, None, self.kbd.focus.keyboard());
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 true
             }
             Action::ScrimWheelDismiss(path) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_press.clone()) else { return false };
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 true
             }
             Action::PointerMove(path, point) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_pointer_move.clone()) else { return false };
-                f(app.states(), point, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), point, &mut one));
                 true
             }
             Action::PointerLockMotion(path, delta) => {
                 let Some(i) = self.live_index(&path).filter(|&i| self.allowed(i) && !self.node_disabled(i)) else { return false };
                 let Some(f) = self.tree.nodes[i].handlers.pointer_lock.clone() else { return false };
-                f(app.states(), delta, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), delta, &mut one));
                 true
             }
             Action::AtBottom(path, at) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_at_bottom.clone()) else { return false };
-                f(app.states(), at)
+                crate::text::lend(&mut self.text, || f(app.states(), at))
             }
             Action::FarFromBottom(path, far) => {
                 let Some((_, _, f)) = self.node(&path).and_then(|n| n.handlers.on_far_from_bottom.clone()) else { return false };
-                f(app.states(), far)
+                crate::text::lend(&mut self.text, || f(app.states(), far))
             }
             Action::VisibleRows(path, range) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_visible_rows.clone()) else { return false };
-                f(app.states(), range)
+                crate::text::lend(&mut self.text, || f(app.states(), range))
             }
             Action::Layout(path, rect) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_layout.clone()) else { return false };
-                f(app.states(), rect, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), rect, &mut one));
                 true
             }
             Action::ScreenLayout(path, rect) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_screen_layout.clone()) else { return false };
-                f(app.states(), rect);
+                crate::text::lend(&mut self.text, || f(app.states(), rect));
                 true
             }
             Action::DrawnLayout(path, rect, _) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_drawn_layout.clone()) else { return false };
-                f(app.states(), rect, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), rect, &mut one));
                 true
             }
             Action::Visible(path, on) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_visible.clone()) else { return false };
-                f(app.states(), on, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), on, &mut one));
                 true
             }
             Action::Hover(path) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_hover.clone()) else { return false };
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 true
             }
             Action::HoverChange(path, inside) => {
@@ -470,12 +470,12 @@ impl RuntimeCore {
                 // A leave still reaches an element on its way out.
                 let exiting = || (!inside).then(|| self.tree.find_path(&path, |_| true)).flatten().and_then(|i| self.tree.nodes[i].handlers.on_hover_change.clone());
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_hover_change.clone()).or(gone).or_else(exiting) else { return false };
-                f(app.states(), inside, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), inside, &mut one));
                 true
             }
             Action::SelectionChange(path, change) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_selection_change.clone()) else { return false };
-                f(app.states(), &change, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &change, &mut one));
                 if let Some(cold) = one.cold.as_deref_mut() { cold.select_from_change = cold.select.is_some(); }
                 true
             }
@@ -485,14 +485,14 @@ impl RuntimeCore {
                 one.button = button;
                 one.touch_tap = touch;
                 one.press_point = point;
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 true
             }
             Action::DoublePress(path, point) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_double_press.clone()) else { return false };
                 log_event!(self, "double press {path}");
                 one.press_point = point;
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 true
             }
             Action::MiddlePress(path, point) => {
@@ -500,7 +500,7 @@ impl RuntimeCore {
                 log_event!(self, "middle press {path}");
                 one.button = crate::PointerButton::Middle;
                 one.press_point = point;
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 true
             }
             Action::AnyPress(path, button, point) => {
@@ -508,7 +508,7 @@ impl RuntimeCore {
                 let Some(f) = self.tree.nodes[i].handlers.on_any_press.clone() else { return false };
                 log_event!(self, "any press {path}");
                 one.button = button;
-                f(app.states(), button, point, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), button, point, &mut one));
                 true
             }
             Action::Link(path, k, button) => {
@@ -524,7 +524,7 @@ impl RuntimeCore {
                 let Some(n) = self.node(&path).filter(|n| !self.is_exiting(n.id)) else { return false };
                 if let Some(f) = n.handlers.on_secondary_press.clone() {
                     log_event!(self, "secondary press {path}");
-                    f(app.states(), point, &mut one);
+                    crate::text::lend(&mut self.text, || f(app.states(), point, &mut one));
                     true
                 } else {
                     self.open_image_menu_at(app, &path, point.window_x, point.window_y)
@@ -542,7 +542,7 @@ impl RuntimeCore {
                 one.button = button;
                 one.drag_repeat = repeat;
                 d.data = if d.phase == Phase::Down { 0.0 } else { self.pointer.drag_data() };
-                f(app.states(), &mut d, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut d, &mut one));
                 self.pointer.set_drag_data(d.data);
                 if let Some(after) = one.drag_repeat_after.take() {
                     self.arm_press_repeat(&path, after);
@@ -568,7 +568,7 @@ impl RuntimeCore {
                     one.commit = one.commit.instant();
                 }
                 d.data = if d.phase == Phase::Down { 0.0 } else { self.pointer.touch.edge_data };
-                f(app.states(), &mut d, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut d, &mut one));
                 self.pointer.touch.edge_data = d.data;
                 if d.phase != Phase::Move {
                     log_event!(self, "edge drag {:?} {path}", d.phase);
@@ -577,13 +577,13 @@ impl RuntimeCore {
             }
             Action::DragStart(path) => {
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_drag_start.clone()) else { return false };
-                f(app.states(), &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &mut one));
                 true
             }
             Action::DragEnd(path, outcome) => {
                 log_event!(self, "drag-end {outcome:?} {path}");
                 let Some(f) = self.node(&path).and_then(|n| n.handlers.on_drag_end.clone()) else { return false };
-                f(app.states(), outcome, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), outcome, &mut one));
                 true
             }
             Action::Files(event) => self.run_files(app, event, &mut one),
@@ -627,7 +627,7 @@ impl RuntimeCore {
                 if !self.focused_input_read_only() && self.with_focused_state(app, into_field, &mut one) {
                     log_event!(self, "paste field");
                     true
-                } else if let Some(f) = self.app_paste_handler() && (f.call)(app.states(), &content, &mut one) {
+                } else if let Some(f) = self.app_paste_handler() && crate::text::lend(&mut self.text, || (f.call)(app.states(), &content, &mut one)) {
                     log_event!(self, "paste window");
                     true
                 } else { false }
@@ -640,20 +640,20 @@ impl RuntimeCore {
                     content.mark_own_pills();
                 }
                 let Some(f) = self.edit.take_clipboard_read(id) else { return false };
-                f(app.states(), &content, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), &content, &mut one));
                 true
             }
             Action::FileDialog(id, result) => self.run_file_dialog(app, id, result, &mut one),
             Action::CopyImageDone(id, result) => {
                 if let Some(f) = self.edit.take_copy_image_callback(id) {
-                    f(app.states(), result, &mut one);
+                    crate::text::lend(&mut self.text, || f(app.states(), result, &mut one));
                     true
                 } else {
                     false
                 }
             }
             Action::UrlOpened(f, result) => {
-                f(app.states(), result, &mut one);
+                crate::text::lend(&mut self.text, || f(app.states(), result, &mut one));
                 true
             }
             Action::Focus(path, x, y) => self.focus_input(app, path, x, y, &mut one),

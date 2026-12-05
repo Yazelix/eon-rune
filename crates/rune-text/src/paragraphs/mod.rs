@@ -18,6 +18,7 @@ use super::*;
 use crate::Block;
 use crate::{Direction, Flow, TextInput};
 
+mod ascii_bound;
 mod flow;
 mod keying;
 mod layout;

@@ -132,10 +132,15 @@ pub(crate) fn is_emoji(g: &str) -> bool {
         || g.chars().next().is_some_and(|c| CodePointSetData::new::<EmojiPresentation>().contains(c))
 }
 
+/// Lowest scalar value that can trigger [`Route::Emoji`] (`U+20E3` combining keycap; lowest
+/// `Emoji_Presentation` is `U+231A`) or [`Route::Math`] (`U+2102`). Strings whose characters are
+/// all below this threshold never produce a route and skip grapheme segmentation / ICU probes.
+pub(crate) const MIN_ROUTE_CHAR: u32 = 0x20E3;
+
 /// Routed byte ranges of `text`, merging neighbours on the same route.
 pub(crate) fn routes(text: &str) -> Vec<(Range<usize>, Route)> {
     let mut out = Vec::new();
-    if text.is_ascii() {
+    if text.is_ascii() || !text.chars().any(|c| (c as u32) >= MIN_ROUTE_CHAR) {
         return out;
     }
     let mut push = |range: Range<usize>, route| match out.last_mut() {
@@ -144,6 +149,9 @@ pub(crate) fn routes(text: &str) -> Vec<(Range<usize>, Route)> {
     };
     // Whole graphemes, so a ZWJ sequence with an `FE0F` inside keeps one font.
     for (i, g) in text.grapheme_indices(true) {
+        if g.len() == 1 && g.as_bytes()[0] < 0x80 {
+            continue;
+        }
         if is_emoji(g) {
             push(i..i + g.len(), Route::Emoji);
             continue;
@@ -155,5 +163,23 @@ pub(crate) fn routes(text: &str) -> Vec<(Range<usize>, Route)> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn min_route_char_exhaustively_excludes_math_and_emoji() {
+        let mut buf = [0u8; 4];
+        for cp in 0..MIN_ROUTE_CHAR {
+            let Some(ch) = char::from_u32(cp) else { continue };
+            assert!(!is_math_alphanumeric(ch), "U+{cp:04X} is math alphanumeric");
+            assert!(!is_emoji(ch.encode_utf8(&mut buf)), "U+{cp:04X} is emoji");
+        }
+        assert!(routes("Fixture 00 — e\u{0301} long description").is_empty());
+        assert_eq!(routes("1\u{20E3}"), vec![(0..4, Route::Emoji)]);
+        assert_eq!(routes("ℂ"), vec![(0.."ℂ".len(), Route::Math)]);
+    }
 }
 

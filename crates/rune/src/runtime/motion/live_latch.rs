@@ -496,7 +496,7 @@ impl RuntimeCore {
         if changed && self.commit.commits > 0 && app.has_poll() { self.schedule_wakes([std::time::Duration::ZERO]); }
         if changed && self.commit.commits > 0 && app.has_on_visibility() {
             let (mut one, stall) = self.begin_update(app);
-            app.on_visibility(visible, &mut one);
+            crate::text::lend(&mut self.text, || app.on_visibility(visible, &mut one));
             self.finish_update(app, stall, one, true, false);
         }
     }

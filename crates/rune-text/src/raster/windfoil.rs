@@ -80,33 +80,65 @@ impl TextSystem {
         if self.draws_outlines() { outline::Emit::Outline } else { outline::Emit::Atlas }
     }
 
+    /// Cached classification of `font` (`Color`, `Cjk`, `Hinted`, or `Plain`), avoiding repeated
+    /// `FontRef::from_index` table scans on cold glyph misses.
+    pub(crate) fn face_kind(&mut self, font: &parley::FontData) -> Option<FaceKind> {
+        let face_key = (font.data.id(), font.index);
+        if let Some(&kind) = self.face_kinds.get(&face_key) {
+            return Some(kind);
+        }
+        let font_ref = FontRef::from_index(font.data.as_ref(), font.index as usize)?;
+        let kind = face_kind(font_ref);
+        self.face_kinds.insert(face_key, kind);
+        Some(kind)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn gasp_grid_fits_cached(&mut self, font: &parley::FontData, ppem: f32) -> bool {
+        let key = (font.data.id(), font.index, ppem.round() as u32);
+        if let Some(&fits) = self.gasp_grid_fits.get(&key) {
+            return fits;
+        }
+        let fits = FontRef::from_index(font.data.as_ref(), font.index as usize)
+            .is_some_and(|font_ref| gasp_grid_fits(font_ref, ppem));
+        self.gasp_grid_fits.insert(key, fits);
+        fits
+    }
+
     /// `glyph`'s outline record at `ppem`, building it the first time. A CJK face at small sizes
     /// takes its TrueType-hinted outline, whose strokes sit on whole pixels as DirectWrite's do:
     /// dense ideographs blur without it. A mode that autohints takes the light-autohinted
     /// outline at `ppem` for every face.
     fn find_outline(&mut self, face: &Face, coords: &[i16], glyph: u32, ppem: f32) -> Found {
         let (font, skew) = (&face.font, face.skew);
-        let face_key = (font.data.id(), font.index);
-        let Some(font_ref) = FontRef::from_index(font.data.as_ref(), font.index as usize) else { return Found::Elsewhere };
-        let kind = *self.face_kinds.entry(face_key).or_insert_with(|| face_kind(font_ref));
+        let Some(kind) = self.face_kind(font) else { return Found::Elsewhere };
         if kind == FaceKind::Color {
             return Found::Elsewhere;
         }
+        let face_key = (font.data.id(), font.index);
         let look = self.smoothing.look().map(|l| l.hint);
         let hint = if look == Some(coretext_match::OutlineHint::Auto) {
             outline::Hinting::Auto(ppem)
         } else if kind == FaceKind::Cjk && ppem <= CJK_HINT_MAX {
             outline::Hinting::TrueType(ppem)
-        } else if cfg!(not(target_os = "macos")) && look == Some(coretext_match::OutlineHint::DirectWrite) && kind == FaceKind::Hinted && gasp_grid_fits(font_ref, ppem) {
-            outline::Hinting::Vertical(ppem)
         } else {
-            outline::Hinting::None
+            #[cfg(not(target_os = "macos"))]
+            let vertical = look == Some(coretext_match::OutlineHint::DirectWrite)
+                && kind == FaceKind::Hinted
+                && self.gasp_grid_fits_cached(font, ppem);
+            #[cfg(target_os = "macos")]
+            let vertical = false;
+            if vertical {
+                outline::Hinting::Vertical(ppem)
+            } else {
+                outline::Hinting::None
+            }
         };
         let key = outline::Key { font: face_key.0, index: face_key.1, glyph, coords: face.coords_key, skew, hinted: hint.key() };
         let scale_cx = &mut self.scale_cx;
         match self.atlas.outlines.glyph(key, || {
             let _built = rune_core::marks::Timed::start("text.outline_ns", true);
-            outline::extract(scale_cx, font_ref, face_key.0, face_key.1, coords, glyph as u16, skew, hint)
+            outline::extract(scale_cx, font.data.as_ref(), face_key.0, face_key.1, coords, glyph as u16, skew, hint)
         }) {
             outline::Found::Outline(g) => Found::Draws(g, matches!(hint, outline::Hinting::TrueType(_))),
             outline::Found::Empty => Found::Blank,
@@ -125,12 +157,13 @@ impl TextSystem {
         // Synthetic bold grows the outline by half Skia's stroke on every side (`synthetic_bold`).
         let bold = if face.bold { f64::from(synthetic_bold::stroke(ppem)) / 2.0 } else { 0.0 };
         let radius = self.apple.radius(ink, ppem) * weight + bold;
+        let cg_hint = self.smoothing.look().is_none_or(|l| l.hint == coretext_match::OutlineHint::CoreGraphics);
+        if face.skew != 0 || tt_hinted || !cg_hint {
+            return (radius as f32, 0);
+        }
         let font = &face.font;
         let Some(font_ref) = FontRef::from_index(font.data.as_ref(), font.index as usize) else { return (radius as f32, 0) };
-        let cg_hint = self.smoothing.look().is_none_or(|l| l.hint == coretext_match::OutlineHint::CoreGraphics);
-        let hint = if face.skew != 0 || tt_hinted || !cg_hint { None } else {
-            self.apple.hint(&mut self.scale_cx, font_ref, (font.data.id(), font.index, face.coords_key), coords, ppem as f64, radius)
-        };
+        let hint = self.apple.hint(&mut self.scale_cx, font_ref, (font.data.id(), font.index, face.coords_key), coords, ppem as f64, radius);
         (radius as f32, hint.map_or(0, |t| self.atlas.outlines.hint(t.values)))
     }
 
@@ -238,6 +271,7 @@ fn face_kind(font: FontRef<'_>) -> FaceKind {
 
 /// Whether `font`'s `gasp` table asks for grid fitting at `ppem` (`GASP_GRIDFIT` or
 /// `GASP_SYMMETRIC_GRIDFIT`), as DirectWrite reads it; a face without one is grid fitted.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn gasp_grid_fits(font: FontRef<'_>, ppem: f32) -> bool {
     let Some(gasp) = font.table(u32::from_be_bytes(*b"gasp")) else { return true };
     let u16_at = |i: usize| gasp.get(i..i + 2).map(|b| u16::from_be_bytes([b[0], b[1]]));

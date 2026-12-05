@@ -66,7 +66,7 @@ impl RuntimeCore {
         let mut dirty = false;
         for (f, focused) in calls {
             let mut one = self.transaction(app);
-            f(app.states(), focused, &mut one);
+            crate::text::lend(&mut self.text, || f(app.states(), focused, &mut one));
             if std::mem::take(&mut one.live_only) {
                 one.commit = Commit::Animate;
                 one.motion = None;

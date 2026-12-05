@@ -135,10 +135,12 @@ impl RuntimeCore {
             match effect {
                 AppImeEffect::ClearPreedit => {
                     self.kbd.clear_ime_key_up();
-                    cleared |= app.on_ime(&Ime::Preedit(String::new(), None, Vec::new()), one);
+                    cleared |= crate::text::lend(&mut self.text, || {
+                        app.on_ime(&Ime::Preedit(String::new(), None, Vec::new()), one)
+                    });
                 }
             }
         }
-        cleared | app.on_ime(ev, one)
+        cleared | crate::text::lend(&mut self.text, || app.on_ime(ev, one))
     }
 }

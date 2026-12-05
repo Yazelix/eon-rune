@@ -44,11 +44,13 @@ impl TextSystem {
             return;
         }
         let added = load_preloaded(&mut self.font_cx.collection, &mut self.font_files, entries);
+        self.fallbacks.invalidate_coverage();
         self.finish_fallback_emoji(family, added);
     }
 
     pub(super) fn add_symbol_entries(&mut self, entries: Vec<PreloadedFont>) {
         let added = load_preloaded(&mut self.font_cx.collection, &mut self.font_files, entries);
+        self.fallbacks.invalidate_coverage();
         self.register_symbol_family_ids(added);
     }
 }
@@ -536,6 +538,7 @@ impl TextSystem {
 
     fn apply_async_fallback(&mut self, result: FallbackResult) -> bool {
         let files_before = self.font_files.len();
+        self.fallbacks.invalidate_coverage();
         match result {
             #[cfg(not(windows))]
             FallbackResult::Symbols {

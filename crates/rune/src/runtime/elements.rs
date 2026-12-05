@@ -659,14 +659,14 @@ impl RuntimeCore {
                 crate::el::PickRead::Element { within, x, y, pick, f } => {
                     let picked = self.element_at_within(within.as_deref(), x, y, pick);
                     if let Some(f) = f.take() {
-                        f(app.states(), picked, tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), picked, tx));
                         self.commit.dirty = true;
                     }
                 }
                 crate::el::PickRead::Stack { within, x, y, pick, f } => {
                     if let Some(f) = f.take() {
                         let picked = self.elements_at_within(within.as_deref(), x, y, pick);
-                        f(app.states(), picked, tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), picked, tx));
                         self.commit.dirty = true;
                     }
                 }
@@ -674,35 +674,35 @@ impl RuntimeCore {
                     if !self.paint.text_rows.is_empty() { self.fill_text_near(); }
                     let offset = self.text_offset_at(&key, x, y);
                     if let Some(f) = f.take() {
-                        f(app.states(), offset, tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), offset, tx));
                         self.commit.dirty = true;
                     }
                 }
                 crate::el::PickRead::TextLine { key, byte, f } => {
                     let line = self.text_line(&key, byte);
                     if let Some(f) = f.take() {
-                        f(app.states(), line, tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), line, tx));
                         self.commit.dirty = true;
                     }
                 }
                 crate::el::PickRead::Elements { f } => {
                     if let Some(f) = f.take() {
                         let list = elements.get_or_insert_with(|| self.elements());
-                        f(app.states(), list, tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), list, tx));
                         self.commit.dirty = true;
                     }
                 }
                 crate::el::PickRead::Layout { key, f } => {
                     if let Some(f) = f.take() {
                         let rect = self.window_layout_now(&key);
-                        f(app.states(), rect, tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), rect, tx));
                         self.commit.dirty = true;
                     }
                 }
                 crate::el::PickRead::Presented { key, f } => {
                     if let Some(f) = f.take() {
                         let drawn = self.presented(&key);
-                        f(app.states(), drawn, tx);
+                        crate::text::lend(&mut self.text, || f(app.states(), drawn, tx));
                         self.commit.dirty = true;
                     }
                 }

@@ -331,7 +331,7 @@ impl RuntimeCore {
             && self.allowed(i)
             && let Some(f) = self.tree.nodes[i].input.as_deref().and_then(|inp| inp.on_pill_press.clone())
             && let Some(pill_id) = self.input_pill_at(i, x, y)
-            && f(app.states(), &pill_id, crate::PointerPress { x, y }, one)
+            && crate::text::lend(&mut self.text, || f(app.states(), &pill_id, crate::PointerPress { x, y }, one))
         {
             log_event!(self, "pill press {path}");
             self.edit.input_click.presses.clear();
@@ -397,7 +397,7 @@ impl RuntimeCore {
                     e.carets() != before
                 };
                 if changed_sel && let Some(selection_change) = selection_change {
-                    selection_change(app.states(), one);
+                    crate::text::lend(&mut self.text, || selection_change(app.states(), one));
                 }
                 one.commit = one.commit.instant();
                 true
@@ -427,7 +427,7 @@ impl RuntimeCore {
                     true
                 };
                 if changed_sel && let Some(selection_change) = selection_change {
-                    selection_change(app.states(), one);
+                    crate::text::lend(&mut self.text, || selection_change(app.states(), one));
                 }
                 one.commit = one.commit.instant();
                 true

@@ -435,7 +435,11 @@ impl RuntimeCore {
         if !has_poll && !has_playground { return patched; }
         let queued = self.frame.queue.len();
         let mut one = self.transaction(app);
-        let mut changed = has_poll && self.frame.idle_meter.polled(crate::tooling::perf_warn::timed("poll", || app.poll(self.clock, &mut one)));
+        let clock = self.clock;
+        let polled = has_poll && crate::text::lend(&mut self.text, || {
+            crate::tooling::perf_warn::timed("poll", || app.poll(clock, &mut one))
+        });
+        let mut changed = has_poll && self.frame.idle_meter.polled(polled);
         if has_playground {
             let mut stage = self.transaction(app);
             let clock = self.clock;

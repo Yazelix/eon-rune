@@ -865,3 +865,328 @@ fn windows_system_font_weight_matches_for_ascii_and_unicode() {
     assert_eq!(inter_ascii, first_face(&mut ts, "Sample…", &[], inter, 0));
     assert_eq!(inter_ascii.2, 500);
 }
+
+#[test]
+fn lend_reuses_spare_and_restores_on_panic() {
+    std::thread::spawn(|| {
+        assert!(!crate::measurer_initialized());
+        let mut ts = TextSystem::new_local(&[], ("Inter", "ui-monospace"));
+        let style = TextStyle::new(14.0, 400.0);
+        let before = ts.shaped;
+        crate::lend(&mut ts, || {
+            crate::with_text(|t| {
+                let _ = t.layout_rich("hello lend", &[], style, 1.0, None);
+            });
+        });
+        assert!(ts.shaped > before, "with_text must shape into the lent TextSystem");
+        assert!(!crate::measurer_initialized(), "lent calls must not initialize MEASURER");
+
+        // Unwinding inside `lend` must still restore `ts` intact and allow subsequent lends.
+        let shaped_before_panic = ts.shaped;
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crate::lend(&mut ts, || {
+                crate::with_text(|t| {
+                    let _ = t.layout_rich("before unwind", &[], style, 1.0, None);
+                });
+                panic!("simulated unwind");
+            });
+        }));
+        assert!(res.is_err());
+        assert!(ts.shaped > shaped_before_panic, "ts must be restored with its mutations on panic");
+
+        // Second lend reuses SPARE_EMPTY and continues shaping into `ts`.
+        let shaped_after_panic = ts.shaped;
+        crate::lend(&mut ts, || {
+            crate::with_text(|t| {
+                let _ = t.layout_rich("after unwind", &[], style, 1.0, None);
+            });
+        });
+        assert!(ts.shaped > shaped_after_panic);
+        assert!(!crate::measurer_initialized());
+    })
+    .join()
+    .unwrap();
+}
+
+#[test]
+fn cached_layout_probe_and_nowrap_reuse_without_leaking_wrap_anywhere() {
+    let mut ts = TextSystem::new_local(&[], ("Inter", "ui-monospace"));
+    let style = TextStyle::new(14.0, 400.0);
+    let opts_any = RichLayoutOptions::new().wrap_anywhere();
+    let opts_norm = RichLayoutOptions::new();
+    let text = "Supercalifragilisticexpialidocious";
+
+    // Cold probe returns None without shaping or breaking.
+    let (s0, r0) = (ts.shaped, ts.rebroken);
+    assert!(ts.cached_layout_rich_with(text, &[], style, 1.0, None, opts_any).is_none());
+    assert_eq!((ts.shaped, ts.rebroken), (s0, r0));
+
+    // Shape unwrapped with `wrap_anywhere = true`.
+    let any_unwrapped = ts.layout_rich_with(text, &[], style, 1.0, None, opts_any);
+    assert_eq!(ts.shaped, s0 + 1);
+
+    // Probe hits without shaping or re-breaking.
+    let probed = ts.cached_layout_rich_with(text, &[], style, 1.0, None, opts_any).unwrap();
+    assert_eq!(probed.full_width().to_bits(), any_unwrapped.full_width().to_bits());
+    assert_eq!((ts.shaped, ts.rebroken), (s0 + 1, r0));
+
+    // Plain `wrap_anywhere = false, max_width = None` reuses the cached unwrapped layout with
+    // zero new shapes and zero re-breaks.
+    let norm_unwrapped = ts.layout_rich_with(text, &[], style, 1.0, None, opts_norm);
+    assert_eq!(norm_unwrapped.full_width().to_bits(), any_unwrapped.full_width().to_bits());
+    assert_eq!((ts.shaped, ts.rebroken), (s0 + 1, r0));
+
+    // A later wrapped `wrap_anywhere = false` request MUST NOT inherit `wrap_anywhere = true`
+    // from `self.shapes`: a single long word stays on 1 line under OverflowWrap::Normal, whereas
+    // `wrap_anywhere = true` breaks it across multiple lines.
+    let narrow = 40.0;
+    let norm_wrapped = ts.layout_rich_with(text, &[], style, 1.0, Some(narrow), opts_norm);
+    let any_wrapped = ts.layout_rich_with(text, &[], style, 1.0, Some(narrow), opts_any);
+    assert_eq!(norm_wrapped.len(), 1, "wrap_anywhere=false must keep unbroken word on 1 line");
+    assert!(any_wrapped.len() > 1, "wrap_anywhere=true must break long word");
+}
+
+#[test]
+fn ascii_line_max_width_rejects_controls_and_bounds_parley() {
+    let mut ts = TextSystem::new_local(&[], ("Inter", "ui-monospace"));
+    let opts = RichLayoutOptions::new().wrap_anywhere();
+    for scale in [1.0f32, 1.25, 1.5, 2.0] {
+        let style = TextStyle::new(13.0, 400.0);
+        let ascii = ts.ascii_line(style, scale, true).expect("Inter printable ASCII");
+        // Control bytes and non-ASCII must be rejected (never panic or index out of bounds).
+        for bad in ["\x00", "a\tb", "a\nb", "a\x1fb", "a\x7fb", "e\u{301}", "—"] {
+            assert!(ascii.max_width(bad).is_none(), "must reject {bad:?}");
+        }
+        assert_eq!(
+            ascii.max_width(""),
+            Some(ts.layout_rich_with("", &[], style, scale, None, opts).full_width())
+        );
+        for sample in [
+            "Ctrl+Alt+Shift+W",
+            "Ctrl+Shift+Tab",
+            "AVToWaYr)f\"(V'",
+            "WWWWMMMM@@@@",
+            "Trail   ",
+            " ",
+            "Quick brown fox jumps over 1234567890!",
+        ] {
+            let ub = ascii.max_width(sample).expect("Inter bound must exist");
+            let actual = ts.layout_rich_with(sample, &[], style, scale, None, opts).full_width();
+            assert!(
+                ub >= actual,
+                "scale={scale} sample={sample:?}: upper bound {ub} < actual {actual}"
+            );
+        }
+    }
+}
+
+#[test]
+fn non_color_face_uses_cached_face_kind_and_matches_masks() {
+    let mut ts = TextSystem::new_local(&[], ("Inter", "ui-monospace"));
+    let style = TextStyle::new(13.0, 400.0);
+    for mode in [FontSmoothing::WindfoilChromium, FontSmoothing::On, FontSmoothing::Off] {
+        ts.set_font_smoothing(mode);
+        let mut quads = Vec::new();
+        ts.glyphs("Shortcuts Ctrl+Alt+Shift+W", style, 1.0, [0.0, 0.0], &mut quads);
+        assert!(!quads.is_empty(), "mode {mode:?} emitted glyphs");
+        assert!(quads.iter().all(|q| q.color == 0), "plain face must emit non-color quads");
+    }
+    assert!(
+        !ts.face_kinds.is_empty()
+            && ts.face_kinds.values().all(|k| *k != crate::raster::windfoil::FaceKind::Color),
+        "Inter must be cached as non-color"
+    );
+}
+
+#[test]
+fn fallback_coverage_cache_respects_family_mono_and_invalidates() {
+    use parley::fontique::{Blob, FontInfoOverride, FontStyle, FontWeight};
+    use skrifa::raw::FontRef;
+    use skrifa::MetadataProvider;
+
+    const INTER: &[u8] = include_bytes!("../../rune/assets/Inter-Regular.ttf");
+
+    // Build a minimal SFNT copy of Inter whose `cmap` covers only `'é'` (U+00E9), omitting `'—'` (U+2014).
+    let only_e_acute: Vec<u8> = {
+        let gid_e = FontRef::new(INTER)
+            .unwrap()
+            .charmap()
+            .map('é')
+            .unwrap()
+            .to_u32() as u16;
+        let mut cmap = Vec::new();
+        for w in [
+            0u16, 1, 3, 1, 0, 12, // header + Platform 3 Encoding 1 at offset 12
+            4, 32, 0, 4, 4, 1, 0, // Format 4 subtable (segCount=2)
+            0x00E9, 0xFFFF, 0, // endCode + reservedPad
+            0x00E9, 0xFFFF, // startCode
+            gid_e.wrapping_sub(0x00E9), 1, // idDelta
+            0, 0, // idRangeOffset
+        ] {
+            cmap.extend_from_slice(&w.to_be_bytes());
+        }
+        let u16_be = |b: &[u8], o: usize| u16::from_be_bytes([b[o], b[o + 1]]);
+        let u32_be = |b: &[u8], o: usize| u32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+        let n = u16_be(INTER, 4) as usize;
+        let mut tables: Vec<([u8; 4], Vec<u8>)> = Vec::with_capacity(n);
+        for i in 0..n {
+            let off = 12 + i * 16;
+            let t: [u8; 4] = INTER[off..off + 4].try_into().unwrap();
+            let t_off = u32_be(INTER, off + 8) as usize;
+            let t_len = u32_be(INTER, off + 12) as usize;
+            if t == *b"cmap" {
+                tables.push((t, cmap.clone()));
+            } else if t != *b"DSIG" {
+                tables.push((t, INTER[t_off..t_off + t_len].to_vec()));
+            }
+        }
+        tables.sort_by_key(|(t, _)| *t);
+        let num = tables.len() as u16;
+        let (mut es, mut sr) = (0u16, 16u16);
+        while sr * 2 <= num * 16 {
+            sr *= 2;
+            es += 1;
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(&u32_be(INTER, 0).to_be_bytes());
+        for w in [num, sr, es, num * 16 - sr] {
+            out.extend_from_slice(&w.to_be_bytes());
+        }
+        let mut data_off = (12 + tables.len() * 16 + 3) & !3;
+        let mut offsets = Vec::with_capacity(tables.len());
+        for (t, data) in &tables {
+            let mut sum = 0u32;
+            for chunk in data.chunks(4) {
+                let mut b = [0u8; 4];
+                b[..chunk.len()].copy_from_slice(chunk);
+                sum = sum.wrapping_add(u32::from_be_bytes(b));
+            }
+            out.extend_from_slice(t);
+            out.extend_from_slice(&sum.to_be_bytes());
+            out.extend_from_slice(&(data_off as u32).to_be_bytes());
+            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            offsets.push(data_off);
+            data_off += (data.len() + 3) & !3;
+        }
+        for ((_, data), off) in tables.iter().zip(offsets) {
+            out.resize(off, 0);
+            out.extend_from_slice(data);
+        }
+        out.resize((out.len() + 3) & !3, 0);
+        out
+    };
+
+    let full_blob = Blob::new(std::sync::Arc::new(INTER));
+    let partial_blob = Blob::new(std::sync::Arc::new(only_e_acute));
+
+    let mut ts = TextSystem::new_local(&[], ("CovSans", "CovMono"));
+    ts.symbol_families.clear();
+    ts.fallbacks.set_symbols_loaded(true);
+    ts.fallbacks.mark_asked('—');
+    ts.fallbacks.invalidate_coverage();
+
+    // Register contrasting faces so every key component flips true <-> false:
+    // - CovSans 400 Normal: lacks `'—'`, covers `'é'`
+    // - CovSans 700 Normal: covers `'—'` and `'é'` (weight contrast)
+    // - CovSans 400 Italic: covers `'—'` and `'é'` (italic contrast)
+    // - CovMono 400 Normal: covers `'—'` and `'é'` (Family::Mono + mono_span contrast)
+    // - CovAlt  400 Normal: covers `'—'` and `'é'` (Family::Named + apply_families contrast)
+    let register = |col: &mut parley::fontique::Collection,
+                    blob: &Blob<u8>,
+                    family: &str,
+                    weight: f32,
+                    italic: bool| {
+        col.register_fonts(
+            blob.clone(),
+            Some(FontInfoOverride {
+                family_name: Some(family),
+                weight: Some(FontWeight::new(weight)),
+                style: Some(if italic { FontStyle::Italic } else { FontStyle::Normal }),
+                ..Default::default()
+            }),
+        );
+    };
+    register(&mut ts.font_cx.collection, &partial_blob, "CovSans", 400.0, false);
+    register(&mut ts.font_cx.collection, &full_blob, "CovSans", 700.0, false);
+    register(&mut ts.font_cx.collection, &full_blob, "CovSans", 400.0, true);
+    register(&mut ts.font_cx.collection, &full_blob, "CovMono", 400.0, false);
+    register(&mut ts.font_cx.collection, &full_blob, "CovAlt", 400.0, false);
+
+    let sans_400 = TextStyle::new(13.0, 400.0);
+    let sans_700 = TextStyle::new(13.0, 700.0);
+    let sans_italic = TextStyle::new(13.0, 400.0).italic();
+    let mono_400 = sans_400.mono();
+    let named_alt = TextStyle { family: Family::Named("CovAlt"), ..sans_400 };
+    let empty_mono = crate::layout::span_map::SpanMap::empty();
+    let text = "é—";
+    let routes = crate::fonts::fallback::routes(text);
+    assert!(routes.is_empty());
+
+    // 1. Char contrast on identical style: `'é'` covered (true), `'—'` uncovered (false).
+    ts.load_fallbacks(text, sans_400, &empty_mono, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, 'é'), Some(true));
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'), Some(false));
+    let count_after_first = ts.fallbacks.coverage_cache_len();
+    ts.load_fallbacks(text, sans_400, &empty_mono, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_len(), count_after_first);
+
+    // 2. Family contrast (`Sans` false vs `Mono` true vs `Named("CovAlt")` true).
+    ts.load_fallbacks("—", mono_400, &empty_mono, &routes, None);
+    ts.load_fallbacks("—", named_alt, &empty_mono, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Mono, false, 400.0, false, '—'), Some(true));
+    assert_eq!(
+        ts.fallbacks.coverage_cache_get(Family::Named("CovAlt"), false, 400.0, false, '—'),
+        Some(true)
+    );
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'), Some(false));
+
+    // 3. `mono_span` contrast (`Sans` + `mono_span=true` true vs `mono_span=false` false).
+    let mono_span = crate::layout::span_map::SpanMap::new([(0.."—".len(), ())]);
+    ts.load_fallbacks("—", sans_400, &mono_span, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, true, 400.0, false, '—'), Some(true));
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'), Some(false));
+
+    // 4. Weight contrast (`weight=700` true vs `weight=400` false).
+    ts.load_fallbacks("—", sans_700, &empty_mono, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 700.0, false, '—'), Some(true));
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'), Some(false));
+
+    // 5. Italic contrast (`italic=true` true vs `italic=false` false).
+    ts.load_fallbacks("—", sans_italic, &empty_mono, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, true, '—'), Some(true));
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'), Some(false));
+
+    // 6. Real mutation #1: `apply_families` invalidates cache and flips `'—'` false -> true,
+    //    and suppresses fallback dispatch (`asked` stays clear when covered).
+    ts.fallbacks.clear_asked();
+    ts.apply_families("CovAlt", "CovMono");
+    assert_eq!(ts.fallbacks.coverage_cache_len(), 0, "apply_families must invalidate coverage cache");
+    ts.load_fallbacks("—", sans_400, &empty_mono, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'), Some(true));
+    assert!(
+        !ts.fallbacks.was_asked('—'),
+        "covered outcome must not dispatch missing-char fallback"
+    );
+
+    // 7. Real mutation #2: switch back to `CovSans` (caches false), then `add_symbol_files`
+    //    (mutates collection + `symbol_families` without calling `drop_shaped`) invalidates the
+    //    cache and flips `'—'` from false -> true.
+    ts.apply_families("CovSans", "CovMono");
+    ts.symbol_families.clear();
+    ts.fallbacks.set_symbols_loaded(true);
+    ts.fallbacks.mark_asked('—');
+    ts.fallbacks.invalidate_coverage();
+    ts.load_fallbacks("—", sans_400, &empty_mono, &routes, None);
+    assert_eq!(ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'), Some(false));
+
+    let inter_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../rune/assets/Inter-Regular.ttf");
+    ts.add_symbol_files(vec![inter_path]);
+    assert_eq!(ts.fallbacks.coverage_cache_len(), 0, "add_symbol_files must invalidate coverage cache");
+    ts.load_fallbacks("—", sans_400, &empty_mono, &routes, None);
+    assert_eq!(
+        ts.fallbacks.coverage_cache_get(Family::Sans, false, 400.0, false, '—'),
+        Some(true),
+        "newly added symbol fallback file must flip cached outcome false -> true"
+    );
+}

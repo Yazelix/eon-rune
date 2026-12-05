@@ -96,7 +96,7 @@ impl RuntimeCore {
             self.host.window_focused = Some(focused);
             if app.has_on_focus() {
                 let (mut one, stall) = self.begin_update(app);
-                app.on_focus(focused, &mut one);
+                crate::text::lend(&mut self.text, || app.on_focus(focused, &mut one));
                 self.finish_update(app, stall, one, true, false);
             }
             // Deliver the cancelled Up before FocusLost can commit a view that removes its

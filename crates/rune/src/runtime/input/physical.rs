@@ -221,7 +221,7 @@ impl RuntimeCore {
         if !app.has_on_mods() { return false; }
         let Some(mods) = self.kbd.take_mods_changed() else { return false };
         let mut one = self.transaction(app);
-        if !app.on_mods(mods, &mut one) { return false; }
+        if !crate::text::lend(&mut self.text, || app.on_mods(mods, &mut one)) { return false; }
         fold_live(live, true, &one);
         merge(tx, one);
         true
@@ -231,7 +231,7 @@ impl RuntimeCore {
         let Some(handler) = self.kbd.focus.path().and_then(|p| self.node(p))
             .and_then(|n| n.focus.physical.clone()) else { return false };
         let mut one = Tx { key_repeat: matches!(event, PhysicalInput::Key { repeat: true, .. }), ..self.transaction(app) };
-        let consumed = Tx::took(handler(app.states(), event, &mut one), &mut one);
+        let consumed = Tx::took(crate::text::lend(&mut self.text, || handler(app.states(), event, &mut one)), &mut one);
         fold_live(live, consumed, &one);
         merge(tx, one);
         consumed
@@ -241,7 +241,7 @@ impl RuntimeCore {
         let Some(f) = self.kbd.focus.path().and_then(|p| self.node(p))
             .and_then(|n| n.focus.focus_lost.clone()) else { return false };
         let mut one = self.transaction(app);
-        f(app.states(), &mut one);
+        crate::text::lend(&mut self.text, || f(app.states(), &mut one));
         fold_live(live, true, &one);
         merge(tx, one);
         true

@@ -289,9 +289,10 @@ impl RuntimeCore {
                     let mut one = c.rt.transaction(c.app);
                     one.clock = poll_clock;
                     one.input_waiting = *c.frame_had_input || c.rt.frame.queue.has_input();
-                    if c.rt.frame.record_poll(crate::tooling::perf_warn::timed("poll", || {
-                        c.app.poll(poll_clock, &mut one)
-                    })) {
+                    let polled = crate::text::lend(&mut c.rt.text, || {
+                        crate::tooling::perf_warn::timed("poll", || c.app.poll(poll_clock, &mut one))
+                    });
+                    if c.rt.frame.record_poll(polled) {
                         *c.ran = true;
                         *c.why |= CommitWhy::POLL;
                         c.rt.commit.watch.meter.poll();

@@ -30,7 +30,7 @@ use rune_core::tok::{Family, OpticalSize, TextStyle};
 use crate::atlas::glyph_emit::Face;
 use crate::{Ink, Keep, TextSystem};
 
-mod tables;
+pub(crate) mod tables;
 #[cfg(test)]
 mod tests;
 

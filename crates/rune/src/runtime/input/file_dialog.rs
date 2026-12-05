@@ -123,7 +123,7 @@ impl RuntimeCore {
             "file-dialog:answer:{}",
             if result.as_ref().is_ok_and(DialogAnswer::is_some) { "path" } else if result.is_ok() { "cancel" } else { "error" }
         ));
-        f(app.states(), result, one);
+        crate::text::lend(&mut self.text, || f(app.states(), result, one));
         true
     }
 

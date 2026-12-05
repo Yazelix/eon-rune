@@ -302,6 +302,8 @@ pub(crate) struct Fallbacks {
     text_symbols: bool,
     /// Cached colour-table check (`COLR`, `CBDT` or `sbix`) per registered `FamilyId`.
     color_families: HashMap<FamilyId, bool>,
+    /// Cached primary/mono active-family coverage check per `(family, mono_span, weight_bits, italic, ch)`.
+    coverage_cache: rune_core::HashMap<(rune_core::tok::Family, bool, u32, bool, char), bool>,
     /// Off-thread fallback loading state (live windows only; disabled in headless/test runs).
     async_load: async_load::AsyncFallbacks,
 }
@@ -319,6 +321,49 @@ impl Fallbacks {
 
     pub(crate) fn clear_color_family_cache(&mut self) {
         self.color_families.clear();
+    }
+
+    pub(crate) fn invalidate_coverage(&mut self) {
+        self.coverage_cache.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn coverage_cache_len(&self) -> usize {
+        self.coverage_cache.len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn coverage_cache_get(
+        &self,
+        family: rune_core::tok::Family,
+        mono_span: bool,
+        weight: f32,
+        italic: bool,
+        ch: char,
+    ) -> Option<bool> {
+        self.coverage_cache
+            .get(&(family, mono_span, weight.to_bits(), italic, ch))
+            .copied()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_symbols_loaded(&mut self, loaded: bool) {
+        self.symbols = loaded;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn mark_asked(&mut self, ch: char) {
+        self.asked.insert(ch);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clear_asked(&mut self) {
+        self.asked.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn was_asked(&self, ch: char) -> bool {
+        self.asked.contains(&ch)
     }
 }
 
@@ -355,6 +400,7 @@ impl TextSystem {
     #[cfg(target_vendor = "apple")]
     fn load_named_symbol_families(&mut self, query_names: &[&str], register_names: &[&'static str], is_emoji: bool) {
         load_files(&mut self.font_cx.collection, &mut self.font_files, core_text::family_files(query_names));
+        self.fallbacks.invalidate_coverage();
         for name in present_families(&mut self.font_cx.collection, register_names) {
             self.push_symbol_family(name, is_emoji);
         }
@@ -380,6 +426,7 @@ impl TextSystem {
     fn load_symbol_families(&mut self) {
         self.fallbacks.symbols = true;
         self.symbol_families = load_families(&mut self.font_cx.collection, &mut self.font_files, SYMBOL_FONT_FILES, SYMBOL_FAMILIES);
+        self.fallbacks.invalidate_coverage();
         self.emoji = self.symbol_families.iter().copied().find(|f| f.contains("Emoji"));
         #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
         if self.emoji.is_none()
@@ -405,6 +452,7 @@ impl TextSystem {
             return;
         }
         let added = load_files(&mut self.font_cx.collection, &mut self.font_files, files);
+        self.fallbacks.invalidate_coverage();
         self.finish_fallback_emoji(family, added);
     }
 
@@ -446,6 +494,7 @@ impl TextSystem {
         if next != self.fallbacks.cjk_families {
             super::language::register(collection, &next);
             self.fallbacks.cjk_families = next;
+            self.fallbacks.invalidate_coverage();
         }
     }
 
@@ -497,12 +546,14 @@ impl TextSystem {
                 .unwrap_or(self.symbol_families.len());
             self.symbol_families.insert(at, name);
         }
+        self.fallbacks.invalidate_coverage();
     }
 
     /// The families in `files` at the end of every family stack, colour emoji last, so a symbol
     /// with a text form keeps it.
     pub(crate) fn add_symbol_files(&mut self, files: Vec<std::path::PathBuf>) {
         let added = load_files(&mut self.font_cx.collection, &mut self.font_files, files);
+        self.fallbacks.invalidate_coverage();
         self.register_symbol_family_ids(added);
     }
 

@@ -77,6 +77,15 @@ thread_local! {
     static THREAD_FONTS: RefCell<Option<Fonts>> = const { RefCell::new(None) };
     /// The text system of the window or overlay whose setup or view is running on this thread (`lend`), if any.
     static LENT: RefCell<Option<TextSystem>> = const { RefCell::new(None) };
+    /// Reusable empty placeholder swapped into the caller's slot during [`lend`] so steady-state
+    /// lending performs zero heap allocations.
+    static SPARE_EMPTY: RefCell<Option<TextSystem>> = const { RefCell::new(None) };
+}
+
+/// Whether this thread's fallback [`MEASURER`] `TextSystem` has been initialized.
+#[doc(hidden)]
+pub fn measurer_initialized() -> bool {
+    MEASURER.with_borrow(Option::is_some)
 }
 
 /// Trims this thread's fallback measurement `TextSystem` (when one was created) at rest.
@@ -106,11 +115,17 @@ pub fn lend<R>(text: &mut TextSystem, f: impl FnOnce() -> R) -> R {
             let previous = self.previous.take();
             let returned = LENT.with_borrow_mut(|slot| std::mem::replace(slot, previous));
             if let Some(lent) = returned {
-                *self.dest = lent;
+                let spare = std::mem::replace(self.dest, lent);
+                SPARE_EMPTY.try_with(|cell| {
+                    if let Ok(mut slot) = cell.try_borrow_mut() && slot.is_none() {
+                        *slot = Some(spare);
+                    }
+                }).ok();
             }
         }
     }
-    let previous = LENT.with_borrow_mut(|slot| slot.replace(std::mem::replace(text, TextSystem::empty())));
+    let spare = SPARE_EMPTY.with_borrow_mut(Option::take).unwrap_or_else(TextSystem::empty);
+    let previous = LENT.with_borrow_mut(|slot| slot.replace(std::mem::replace(text, spare)));
     let _restore = Restore { dest: text, previous };
     f()
 }
@@ -548,7 +563,8 @@ pub fn line_starts(text: &str, size: f32, weight: f32, width: f32) -> Vec<usize>
 }
 
 /// Runs `f` on this thread's text system, built from the fonts the app was given.
-pub(super) fn with_text<R>(f: impl FnOnce(&mut TextSystem) -> R) -> R {
+#[doc(hidden)]
+pub fn with_text<R>(f: impl FnOnce(&mut TextSystem) -> R) -> R {
     // A view's measures use its window's text system, unless a `with_families` or `with_fonts`
     // guard asks for different ones. Borrowed in place; a re-entrant call sees the active borrow
     // and falls through to `MEASURER` instead of aliasing.

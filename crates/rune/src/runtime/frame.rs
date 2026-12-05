@@ -337,7 +337,11 @@ impl RuntimeCore {
             let mut one = self.transaction(app);
             one.input_waiting = frame_had_input;
             // Scheduling does not imply a model change.
-            if self.frame.record_poll(crate::tooling::perf_warn::timed("poll", || app.poll(self.clock, &mut one))) {
+            let clock = self.clock;
+            let polled = crate::text::lend(&mut self.text, || {
+                crate::tooling::perf_warn::timed("poll", || app.poll(clock, &mut one))
+            });
+            if self.frame.record_poll(polled) {
                 ran = true;
                 why |= CommitWhy::POLL;
                 self.commit.watch.meter.poll();

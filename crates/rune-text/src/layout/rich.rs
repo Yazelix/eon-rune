@@ -177,6 +177,27 @@ impl TextSystem {
         self.layout_inline_with(text, spans, &[], style, scale, max_width, options)
     }
 
+    /// Probes the layout cache for an existing [`Self::layout_rich_with`] entry without shaping,
+    /// breaking lines, or inserting into the cache.
+    #[doc(hidden)]
+    pub fn cached_layout_rich_with(
+        &mut self,
+        text: &str,
+        spans: &[Span],
+        style: TextStyle,
+        scale: f32,
+        max_width: Option<f32>,
+        options: RichLayoutOptions,
+    ) -> Option<Rc<Layout<Ink>>> {
+        self.follow_language();
+        let sk = hash::directed(
+            shape_key(text, spans, style, scale, options.wrap_anywhere, &[]),
+            options.direction,
+        );
+        let key = hash::break_key(sk, max_width, options.align, None, 0.0);
+        self.layouts.get(&key).map(|entry| entry.value.clone())
+    }
+
     /// CSS min-content and max-content widths of `text` (with `spans`) in `style` at scale 1.0,
     /// shaped once into an uncached `Keep::Owned` layout and broken at `Some(0.0)` and `None` so
     /// zero throwaway layouts enter `self.layouts`.

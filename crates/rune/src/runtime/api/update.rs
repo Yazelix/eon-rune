@@ -11,7 +11,7 @@ impl<S: 'static> Runtime<S> {
     pub fn update(&mut self, f: impl FnOnce(&mut S, &mut Tx)) {
         let (core, mut app) = self.split_mut();
         let (mut one, stall) = core.begin_update(&app);
-        f(app.state, &mut one);
+        crate::text::lend(&mut core.text, || f(app.state, &mut one));
         core.finish_update(&mut app, stall, one, true, false);
     }
 
@@ -32,7 +32,7 @@ impl<S: 'static> Runtime<S> {
     fn update_inner(&mut self, f: impl FnOnce(&mut S, &mut Tx) -> bool, ordered: bool) -> (bool, Option<std::num::NonZeroU64>) {
         let (core, mut app) = self.split_mut();
         let (mut one, stall) = core.begin_update(&app);
-        let changed = f(app.state, &mut one);
+        let changed = crate::text::lend(&mut core.text, || f(app.state, &mut one));
         core.finish_update(&mut app, stall, one, changed, ordered)
     }
 }

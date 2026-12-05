@@ -81,7 +81,7 @@ impl RuntimeCore {
     }
 
     pub(in crate::runtime) fn build_field_menu(
-        &self,
+        &mut self,
         app: &mut dyn AppDriver,
         i: usize,
         path: String,
@@ -159,7 +159,7 @@ impl RuntimeCore {
                 (a, b),
                 word.as_ref().map(|(wa, wb, _)| (*wa, *wb)),
             );
-            menu = build(app.states(), &ctx, menu);
+            menu = crate::text::lend(&mut self.text, || build(app.states(), &ctx, menu));
             Some((on_pick, ctx))
         } else {
             None
@@ -174,7 +174,7 @@ impl RuntimeCore {
         let Some(input) = self.tree.nodes[i].input.as_deref() else { return false };
         if let (Some(f), Some((hx, hy))) = (input.on_pill_secondary.clone(), hit_at)
             && let Some(pill_id) = self.input_pill_at(i, hx, hy)
-            && f(app.states(), &pill_id, crate::PointerPress { x: at.0, y: at.1 }, one)
+            && crate::text::lend(&mut self.text, || f(app.states(), &pill_id, crate::PointerPress { x: at.0, y: at.1 }, one))
         {
             return true;
         }
@@ -223,7 +223,7 @@ impl RuntimeCore {
             ((e.anchor, e.focus) != before, hit_offset)
         };
         if changed_sel && let Some(selection_change) = selection_change {
-            selection_change(app.states(), one);
+            crate::text::lend(&mut self.text, || selection_change(app.states(), one));
         }
         let Some((menu, field)) = self.build_field_menu(app, i, path.clone(), at, hit_offset) else { return false };
         if self.host.text_menus {
@@ -239,7 +239,7 @@ impl RuntimeCore {
             one.cold_mut().field_menu_opened = true;
             self.trace_event("field-menu:open");
             let request = crate::FieldMenuRequest::new(field_key, path, crate::PointerPress { x: at.0, y: at.1 }, menu);
-            app.on_field_menu(request, one);
+            crate::text::lend(&mut self.text, || app.on_field_menu(request, one));
             return true;
         }
         self.host.popups.push_back(Request {
@@ -379,7 +379,7 @@ impl RuntimeCore {
             }
             "spellcheck" => {
                 if let Some((on, f)) = menu.toggle {
-                    f(app.states(), !on, one);
+                    crate::text::lend(&mut self.text, || f(app.states(), !on, one));
                 }
             }
             id if id.starts_with("language-") => {
@@ -389,7 +389,7 @@ impl RuntimeCore {
                         None => current.push(tag.to_owned()),
                     }
                     crate::spell::set_languages(&current);
-                    keep(app.states(), current, one);
+                    crate::text::lend(&mut self.text, || keep(app.states(), current, one));
                     self.commit.dirty = true;
                 }
             }
@@ -411,7 +411,7 @@ impl RuntimeCore {
             }
             id => {
                 if let Some((on_pick, ctx)) = menu.custom_pick {
-                    on_pick(app.states(), id, &ctx, one);
+                    crate::text::lend(&mut self.text, || on_pick(app.states(), id, &ctx, one));
                 }
             }
         }

@@ -369,3 +369,293 @@ fn underlined_words_in_a_row_meet_without_gaps() {
         assert_eq!(w[0].1, w[1].0, "each line meets the next: {lines:?}");
     }
 }
+
+#[test]
+fn runtime_callbacks_all_lend_rt_text_without_initializing_measurer() {
+    use std::cell::Cell;
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
+    use crate::{Cx, DropFeedback, El, Env, FileDialogOptions, Ime, Link, Runtime, col, el, rich, row};
+
+    #[derive(Default)]
+    struct State {
+        update_ran: bool,
+        update_if_ran: bool,
+        pick_read_ran: bool,
+        commit_focus_ran: bool,
+        action_press_ran: bool,
+        poll_ran: bool,
+        focus_ran: bool,
+        visibility_ran: bool,
+        ime_events: usize,
+        file_dialog_ran: bool,
+        link_hover_ran: bool,
+        link_press_ran: bool,
+        link_secondary_ran: bool,
+        accepts_files_stateless: Rc<Cell<u32>>,
+        accepts_drag_calls: Rc<Cell<u32>>,
+        accepts_files_stateful: Rc<Cell<u32>>,
+        drop_feedback_calls: Rc<Cell<u32>>,
+        drop_files_ran: bool,
+    }
+
+    fn probe_rt_text(label: &str) {
+        crate::text::with_text(|t| {
+            let _ = t.layout_rich(label, &[], TextStyle::new(13.0, 400.0), 1.0, None);
+        });
+    }
+
+    fn view(s: &State, _: &mut Cx<State>) -> El {
+        let stateless_hits = s.accepts_files_stateless.clone();
+        let stateful_hits = s.accepts_files_stateful.clone();
+        col()
+            .key("root")
+            .size(200.0, 100.0)
+            .child(
+                el()
+                    .key("btn")
+                    .size(80.0, 30.0)
+                    .focusable(true)
+                    .on_focus_change(|s: &mut State, focused, _| {
+                        if focused {
+                            probe_rt_text("commit-focus-probe");
+                            s.commit_focus_ran = true;
+                        }
+                    })
+                    .on_press_tx(|s: &mut State, _| {
+                        probe_rt_text("action-press-probe");
+                        s.action_press_ran = true;
+                    }),
+            )
+            .child(
+                rich("open link", vec![])
+                    .key("lnk-text")
+                    .link(Link::new(0..9, "lnk"))
+                    .on_link(|s: &mut State, _, _| {
+                        probe_rt_text("link-press-probe");
+                        s.link_press_ran = true;
+                    })
+                    .on_link_secondary(|s: &mut State, _, _, _| {
+                        probe_rt_text("link-secondary-probe");
+                        s.link_secondary_ran = true;
+                    })
+                    .on_link_hover(|s: &mut State, url, _, _| {
+                        if url.is_some() {
+                            probe_rt_text("link-hover-probe");
+                            s.link_hover_ran = true;
+                        }
+                    }),
+            )
+            .child(
+                row()
+                    .child(
+                        el()
+                            .key("drop-stateless")
+                            .size(40.0, 20.0)
+                            .on_drop_files(|_: &mut State, _, _| {})
+                            .accepts_files(move |_| {
+                                let n = stateless_hits.get() + 1;
+                                stateless_hits.set(n);
+                                probe_rt_text(&format!("accepts-files-stateless-{n}"));
+                                true
+                            }),
+                    )
+                    .child(
+                        el()
+                            .key("drop-stateful")
+                            .size(40.0, 20.0)
+                            .on_drop_files(|s: &mut State, _, _| {
+                                probe_rt_text("on-drop-files-probe");
+                                s.drop_files_ran = true;
+                            })
+                            .accepts_drag(|s: &State, _| {
+                                let n = s.accepts_drag_calls.get() + 1;
+                                s.accepts_drag_calls.set(n);
+                                probe_rt_text(&format!("accepts-drag-probe-{n}"));
+                                true
+                            })
+                            .accepts_files(move |_| {
+                                let n = stateful_hits.get() + 1;
+                                stateful_hits.set(n);
+                                probe_rt_text(&format!("accepts-files-stateful-{n}"));
+                                true
+                            })
+                            .drop_feedback(|s: &State, info| {
+                                let n = s.drop_feedback_calls.get() + 1;
+                                s.drop_feedback_calls.set(n);
+                                probe_rt_text(&format!("drop-feedback-probe-{n}"));
+                                DropFeedback::from(info.default_operation())
+                            }),
+                    ),
+            )
+    }
+
+    // Run on a dedicated thread so MEASURER starts provably uninitialized.
+    std::thread::spawn(|| {
+        assert!(!crate::text::measurer_initialized());
+        let mut rt = Runtime::new(State::default(), view, (200.0, 100.0), Env::new(true, 1.0));
+        rt.poll = Some(|s, _, _| {
+            if !s.poll_ran {
+                probe_rt_text("poll-probe");
+                s.poll_ran = true;
+                return true;
+            }
+            false
+        });
+        rt.hooks.on_focus = Some(|s, _, _| {
+            probe_rt_text("on-focus-probe");
+            s.focus_ran = true;
+        });
+        rt.hooks.on_visibility = Some(|s, _, _| {
+            probe_rt_text("on-visibility-probe");
+            s.visibility_ran = true;
+        });
+        rt.hooks.on_ime = Some(|s, _, _| {
+            s.ime_events += 1;
+            probe_rt_text(&format!("on-ime-probe-{}", s.ime_events));
+            true
+        });
+        rt.frame(0.0);
+        assert!(rt.state.poll_ran);
+
+        // 1. Runtime::update + transaction read callback (`Tx::read_layout`, elements.rs:695).
+        let before = rt.text.shaped;
+        rt.update(|s, tx| {
+            probe_rt_text("update-probe");
+            s.update_ran = true;
+            tx.read_layout("btn", |s: &mut State, _, _| {
+                probe_rt_text("pick-read-probe");
+                s.pick_read_ran = true;
+            });
+        });
+        assert!(rt.state.update_ran && rt.state.pick_read_ran);
+        assert!(rt.text.shaped >= before + 2, "update and pick-read must shape into rt.text");
+
+        // 2. Runtime::update_if + commit-driven focus notification (`Tx::focus`, focus/sync.rs:146 -> set.rs:69).
+        let before = rt.text.shaped;
+        rt.update_if(|s, tx| {
+            probe_rt_text("update-if-probe");
+            s.update_if_ran = true;
+            tx.focus("btn", true);
+            true
+        });
+        rt.frame(0.016);
+        assert!(rt.state.update_if_ran && rt.state.commit_focus_ran);
+        assert!(rt.text.shaped >= before + 2, "update_if and commit-driven focus must shape into rt.text");
+
+        // 3. Action callback (`on_press_tx`).
+        let before = rt.text.shaped;
+        let rect = rt.presented("btn").unwrap().0;
+        rt.pointer_move(rect[0] + 5.0, rect[1] + 5.0);
+        rt.pointer_down(rect[0] + 5.0, rect[1] + 5.0);
+        rt.pointer_up(rect[0] + 5.0, rect[1] + 5.0);
+        rt.frame(0.032);
+        assert!(rt.state.action_press_ran);
+        assert!(rt.text.shaped >= before + 1, "on_press_tx must shape into rt.text");
+
+        // 4. `on_focus` and `on_visibility`.
+        let before = rt.text.shaped;
+        rt.window_focus(true);
+        rt.window_focus(false);
+        rt.set_live_visible(false);
+        assert!(rt.state.focus_ran && rt.state.visibility_ran);
+        assert!(rt.text.shaped >= before + 2, "on_focus and on_visibility must shape into rt.text");
+
+        // 5. App IME callbacks (`app_ime.rs`: Preedit + ClearPreedit + Disabled).
+        let before = rt.text.shaped;
+        rt.ime(Ime::Preedit("ka".into(), None, Vec::new()));
+        rt.frame(0.048);
+        rt.ime(Ime::Disabled);
+        rt.frame(0.064);
+        assert_eq!(rt.state.ime_events, 3, "Preedit + ClearPreedit + Disabled must all reach on_ime");
+        assert!(rt.text.shaped >= before + 3, "app.on_ime must shape into rt.text");
+
+        // 6. File-dialog callback (`file_dialog.rs`).
+        let before = rt.text.shaped;
+        rt.update(|_, tx| {
+            tx.open_file(FileDialogOptions::default(), |s: &mut State, _, _| {
+                probe_rt_text("file-dialog-probe");
+                s.file_dialog_ran = true;
+            });
+        });
+        rt.resolve_file_dialog(None).unwrap();
+        rt.frame(0.080);
+        assert!(rt.state.file_dialog_ran);
+        assert!(rt.text.shaped >= before + 1, "file_dialog callback must shape into rt.text");
+
+        // 7. Link callbacks (`selection/links.rs`: hover, primary press, secondary press).
+        let before = rt.text.shaped;
+        let lnk = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("lnk")).unwrap().rect;
+        let (lx, ly) = (lnk[0] + 4.0, lnk[1] + 4.0);
+        rt.pointer_move(lx, ly);
+        rt.frame(0.096);
+        rt.pointer_down(lx, ly);
+        rt.pointer_up(lx, ly);
+        rt.frame(0.112);
+        rt.secondary_down(lx, ly);
+        rt.secondary_up(lx, ly);
+        rt.frame(0.128);
+        assert!(
+            rt.state.link_hover_ran && rt.state.link_press_ran && rt.state.link_secondary_ran,
+            "all link callbacks must fire: hover={} press={} secondary={}",
+            rt.state.link_hover_ran,
+            rt.state.link_press_ran,
+            rt.state.link_secondary_ran
+        );
+        assert!(rt.text.shaped >= before + 3, "link callbacks must shape into rt.text");
+
+        // 8. File drag/drop predicates and feedback (`input/drop.rs`: stateless `drag_files` /
+        //    `drag_files_to`, plus stateful `hover_files` and `FileEvent::Drop` exercising
+        //    `accepts_drag`, `accepts_files`, `drop_feedback`, and `on_drop_files`).
+        let before = rt.text.shaped;
+        let stateless = rt.presented("drop-stateless").unwrap().0;
+        let (sx, sy) = (stateless[0] + 5.0, stateless[1] + 5.0);
+        rt.drag_files(vec![PathBuf::from("a.txt")], Some((sx, sy)));
+        rt.drag_files_to(Some((sx + 2.0, sy + 2.0)));
+        rt.frame(0.144);
+        rt.drag_files_leave();
+        rt.frame(0.160);
+        assert!(
+            rt.state.accepts_files_stateless.get() >= 3,
+            "stateless drag_files/drag_files_to/hover must invoke accepts_files: {}",
+            rt.state.accepts_files_stateless.get()
+        );
+        assert!(
+            rt.text.shaped >= before + rt.state.accepts_files_stateless.get(),
+            "stateless accepts_files must shape into rt.text"
+        );
+
+        let before = rt.text.shaped;
+        let stateful = rt.presented("drop-stateful").unwrap().0;
+        let (dx, dy) = (stateful[0] + 5.0, stateful[1] + 5.0);
+        rt.drag_files(vec![PathBuf::from("b.txt")], Some((dx, dy)));
+        rt.frame(0.176);
+        assert_eq!(rt.state.accepts_drag_calls.get(), 1, "hover must invoke accepts_drag");
+        assert_eq!(rt.state.accepts_files_stateful.get(), 1, "hover must invoke accepts_files");
+        assert_eq!(rt.state.drop_feedback_calls.get(), 1, "hover must invoke drop_feedback");
+        assert!(
+            rt.text.shaped >= before + 3,
+            "hover accepts_drag/accepts_files/drop_feedback must shape into rt.text"
+        );
+
+        let before = rt.text.shaped;
+        rt.drop_files(vec![PathBuf::from("b.txt")], Some((dx, dy)));
+        rt.frame(0.192);
+        assert_eq!(rt.state.accepts_drag_calls.get(), 2, "drop must invoke accepts_drag");
+        assert_eq!(rt.state.accepts_files_stateful.get(), 2, "drop must invoke accepts_files");
+        assert_eq!(rt.state.drop_feedback_calls.get(), 2, "drop must invoke drop_feedback");
+        assert!(rt.state.drop_files_ran, "drop must invoke on_drop_files");
+        assert!(
+            rt.text.shaped >= before + 4,
+            "drop accepts_drag/accepts_files/drop_feedback/on_drop_files must shape into rt.text"
+        );
+
+        assert!(
+            !crate::text::measurer_initialized(),
+            "all runtime callbacks must lend rt.text without initializing thread-local MEASURER"
+        );
+    })
+    .join()
+    .unwrap();
+}

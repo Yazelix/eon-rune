@@ -135,7 +135,7 @@ impl RuntimeCore {
         if let (Some(field), Some(id)) = (request.field, picked) {
             self.field_menu_pick(app, *field, id, out_tx);
         }
-        (request.on_pick)(app.states(), picked, out_tx);
+        crate::text::lend(&mut self.text, || (request.on_pick)(app.states(), picked, out_tx));
         self.export_primary_selection(app, before, out_tx);
         self.commit.dirty = true;
         Ok(())

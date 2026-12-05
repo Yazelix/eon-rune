@@ -203,6 +203,7 @@ impl TextSystem {
         self.primary_traks.clear();
         self.primary_axes.clear();
         self.glyph_cache.clear();
+        self.fallbacks.invalidate_coverage();
     }
 
     /// Whether families, the emoji family, or runtime faces changed since this text system last

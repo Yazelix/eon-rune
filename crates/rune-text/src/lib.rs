@@ -219,9 +219,13 @@ pub use measure::measure_inline_with;
 pub use measure::measure_lines;
 pub use measure::measure_with;
 #[doc(hidden)]
+pub use measure::measurer_initialized;
+#[doc(hidden)]
 pub use measure::primary_extents;
 pub use measure::with_families;
 pub use measure::with_fonts;
+#[doc(hidden)]
+pub use measure::with_text;
 pub use outline::Outline;
 #[doc(hidden)]
 pub use paragraphs::AsciiLine;
@@ -420,6 +424,9 @@ pub struct TextSystem {
     paths: outline::Paths,
     /// What each face (font, index) is, for drawing it from outlines.
     face_kinds: FxHashMap<(u64, u32), windfoil::FaceKind>,
+    /// Cached `gasp` grid-fit result per `(font_id, index, rounded_ppem)` for hinted faces.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    gasp_grid_fits: FxHashMap<(u64, u32, u32), bool>,
     /// Masks kept across launches (`mask_cache`).
     masks: mask_cache::Masks,
 }

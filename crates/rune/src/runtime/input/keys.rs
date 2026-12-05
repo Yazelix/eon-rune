@@ -27,7 +27,7 @@ impl RuntimeCore {
         if self.default_button_key(app, ev, one) { return true; }
         one.physical_key = physical_key;
         if self.playground_nav(app, ev, one) { return true; }
-        if app_first && !app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) { return true; }
+        if app_first && !app.playground_typing() && app.has_on_key() && Tx::took(crate::text::lend(&mut self.text, || app.on_key(ev, one)), one) { return true; }
         if self.focused_input().is_some() {
             self.edit.input_click.clear_last();
         }
@@ -109,7 +109,7 @@ impl RuntimeCore {
             return true;
         }
         one.physical_key = physical_key;
-        if !app_first && !app.playground_typing() && app.has_on_key() && Tx::took(app.on_key(ev, one), one) {
+        if !app_first && !app.playground_typing() && app.has_on_key() && Tx::took(crate::text::lend(&mut self.text, || app.on_key(ev, one)), one) {
             if self.has_secure_focus() { log_event!(self, "key [redacted]"); } else { log_event!(self, "key {:?}", ev.key); }
             return true;
         }
@@ -221,7 +221,7 @@ impl RuntimeCore {
                 None => selection::caret::CaretFollowCheck::new(path, &self.focused_input()?.edit),
             })
         }).flatten();
-        if !Tx::took(f(app.states(), ev, one), one) {
+        if !Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, one)), one) {
             return false;
         }
         // A custom handler may have removed the editor. The action supplies the prior selection.
@@ -384,7 +384,7 @@ impl RuntimeCore {
             let e = access(app.states());
             e.carets()
         };
-        let mut out = f(app.states(), &access, tx);
+        let mut out = crate::text::lend(&mut self.text, || f(app.states(), &access, tx));
         // Submit and Escape's blur act once per press; held keys still type, move and delete.
         if tx.key_repeat { out.submit = false; out.blur = false; }
         // Typing is the user's own hand: no animation.
@@ -393,14 +393,14 @@ impl RuntimeCore {
         if let Some(change) = change
             && before.as_ref().map(|s| s.as_str()) != Some(access(app.states()).text.as_str())
         {
-            change(app.states(), tx);
+            crate::text::lend(&mut self.text, || change(app.states(), tx));
             access(app.states()).mark_edited();
         }
         let after_sel = access(app.states()).carets();
         if before_sel != after_sel
             && let Some(selection_change) = selection_change
         {
-            selection_change(app.states(), tx);
+            crate::text::lend(&mut self.text, || selection_change(app.states(), tx));
         }
         if let Some(c) = out.copy {
             tx.copy(c);
@@ -413,7 +413,7 @@ impl RuntimeCore {
         {
             log_event!(self, "submit {path}");
             tx.commit = tx.commit.animated();
-            sub(app.states(), tx);
+            crate::text::lend(&mut self.text, || sub(app.states(), tx));
         } else if out.submit {
             // A field with nothing to submit passes Return to the default button, as in a sheet.
             self.press_default_button(app, tx);
@@ -462,7 +462,7 @@ impl RuntimeCore {
             .filter_map(|j| self.tree.nodes[j].focus.key_preview.clone())
             .collect();
         handlers.reverse();
-        handlers.into_iter().any(|f| Tx::took(f(app.states(), ev, tx), tx))
+        handlers.into_iter().any(|f| Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, tx)), tx))
     }
 
     /// `El::on_key` handlers on the focused element and its ancestors, innermost first. A
@@ -475,7 +475,7 @@ impl RuntimeCore {
             .filter_map(|j| self.tree.nodes[j].focus.key.clone())
             .collect();
         let rtl = std::mem::replace(&mut tx.key_rtl, self.tree.nodes[i].flow == crate::el::Flow::Rtl);
-        let took = handlers.into_iter().any(|f| Tx::took(f(app.states(), ev, tx), tx));
+        let took = handlers.into_iter().any(|f| Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, tx)), tx));
         tx.key_rtl = rtl;
         took
     }

@@ -225,7 +225,7 @@ impl RuntimeCore {
     fn call_wheel(&mut self, app: &mut dyn AppDriver, path: &str, ev: WheelEvent, tx: &mut Tx) -> Option<bool> {
         let (i, f) = self.gesture_handler(path, |g| g.wheel.clone())?;
         let [x, y] = self.to_local(i, ev.x, ev.y);
-        Some(Tx::took(f(app.states(), WheelEvent { x, y, ..ev }, tx), tx))
+        Some(Tx::took(crate::text::lend(&mut self.text, || f(app.states(), WheelEvent { x, y, ..ev }, tx)), tx))
     }
 
     /// Handler-only two-finger touchscreen pan (`WheelEvent::touch == true`): locked to its
@@ -408,13 +408,13 @@ impl RuntimeCore {
     fn call_magnify(&mut self, app: &mut dyn AppDriver, path: &str, ev: MagnifyEvent, tx: &mut Tx) -> Option<bool> {
         let (i, f) = self.gesture_handler(path, |g| g.magnify.clone())?;
         let [x, y] = self.to_local(i, ev.x, ev.y);
-        Some(Tx::took(f(app.states(), MagnifyEvent { x, y, ..ev }, tx), tx))
+        Some(Tx::took(crate::text::lend(&mut self.text, || f(app.states(), MagnifyEvent { x, y, ..ev }, tx)), tx))
     }
 
     fn call_rotate(&mut self, app: &mut dyn AppDriver, path: &str, ev: RotateEvent, tx: &mut Tx) -> Option<bool> {
         let (i, f) = self.gesture_handler(path, |g| g.rotate.clone())?;
         let [x, y] = self.to_local(i, ev.x, ev.y);
-        Some(Tx::took(f(app.states(), RotateEvent { x, y, ..ev }, tx), tx))
+        Some(Tx::took(crate::text::lend(&mut self.text, || f(app.states(), RotateEvent { x, y, ..ev }, tx)), tx))
     }
 
     fn dispatch_phased_chain(
@@ -499,7 +499,7 @@ impl RuntimeCore {
             tx.button = button;
             for path in chain {
                 let taken = self.gesture_handler(&path, |g| g.button.clone()).map(|(_, f)| {
-                    Tx::took(f(app.states(), button, tx), tx)
+                    Tx::took(crate::text::lend(&mut self.text, || f(app.states(), button, tx)), tx)
                 });
                 if taken == Some(true) { return true; }
             }
@@ -517,7 +517,7 @@ impl RuntimeCore {
             let taken = match gesture {
                 Gesture::SmartMagnify(x, y) => self.gesture_handler(&path, |g| g.smart_magnify.clone()).map(|(i, f)| {
                     let [x, y] = self.to_local(i, x, y);
-                    Tx::took(f(app.states(), x, y, tx), tx)
+                    Tx::took(crate::text::lend(&mut self.text, || f(app.states(), x, y, tx)), tx)
                 }),
                 Gesture::TouchWheel(_) | Gesture::Magnify(_) | Gesture::Rotate(_) | Gesture::Button { .. } => unreachable!(),
             };
@@ -787,7 +787,9 @@ impl RuntimeCore {
             chain.sort_by_key(|i| shared.iter().position(|s| s == i).map_or(0, |p| p + 1));
         }
         for i in chain {
-            if let Some(f) = self.tree.nodes[i].focus.key_up.clone() && Tx::took(f(app.states(), ev, tx), tx) {
+            if let Some(f) = self.tree.nodes[i].focus.key_up.clone()
+                && Tx::took(crate::text::lend(&mut self.text, || f(app.states(), ev, tx)), tx)
+            {
                 if secure { log_event!(self, "key-up [redacted]") } else { log_event!(self, "key-up {:?}", ev.key) }
                 return true;
             }

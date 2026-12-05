@@ -19,7 +19,7 @@ impl RuntimeCore {
         if tx.key_repeat { return true; }
         let f = self.tree.nodes[i].handlers.on_press.clone().unwrap();
         log_event!(self, "default {}", self.tree.nodes[i].path);
-        f(app.states(), tx);
+        crate::text::lend(&mut self.text, || f(app.states(), tx));
         true
     }
 
@@ -63,7 +63,9 @@ impl RuntimeCore {
             if self.tree.nodes[i].role == "combobox" && self.tree.nodes[i].input.is_none() {
                 if tx.key_repeat { return true; }
                 self.kbd.focus.step(focus_machine::FocusEvent::Navigated);
-                if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() { f(app.states(), tx); }
+                if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() {
+                    crate::text::lend(&mut self.text, || f(app.states(), tx));
+                }
                 return true;
             }
             return false;
@@ -76,7 +78,7 @@ impl RuntimeCore {
             if repeat { return true; }
             if let Some(f) = self.tree.nodes[i].handlers.modal.as_ref().and_then(|m| m.dismiss.clone()) {
                 self.set_focus(app, None, self.kbd.focus.keyboard());
-                f(app.states(), tx);
+                crate::text::lend(&mut self.text, || f(app.states(), tx));
             }
             return true;
         }
@@ -135,10 +137,13 @@ impl RuntimeCore {
                 Key::PageDown => Some(-10), Key::PageUp => Some(10),
                 _ => None,
             };
-            if let Some(delta) = delta { step(app.states(), delta, tx); return true; }
+            if let Some(delta) = delta {
+                crate::text::lend(&mut self.text, || step(app.states(), delta, tx));
+                return true;
+            }
             if matches!(ev.key, Key::Home | Key::End) {
                 let Some(f) = self.tree.nodes[i].focus.step_limit.clone() else { return false };
-                f(app.states(), ev.key == Key::End, tx);
+                crate::text::lend(&mut self.text, || f(app.states(), ev.key == Key::End, tx));
                 return true;
             }
         }
@@ -188,14 +193,14 @@ impl RuntimeCore {
                     let path = n.path.clone();
                     self.set_focus(app, Some(path.clone()), true);
                     tx.cold_mut().scroll_to.push(crate::runtime::ScrollReveal::into_view(None, path));
-                    if let Some(f) = action { f(app.states(), tx); }
+                    if let Some(f) = action { crate::text::lend(&mut self.text, || f(app.states(), tx)); }
                     return true;
                 }
             }
         } else if self.tree.nodes[i].role == "combobox" && self.tree.nodes[i].input.is_none() && matches!(ev.key, Key::Up | Key::Down) {
             // A popup button opens on its arrows as well as Space (NSPopUpButton).
             if repeat { return true; }
-            if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() { f(app.states(), tx); }
+            if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() { crate::text::lend(&mut self.text, || f(app.states(), tx)); }
             return true;
         }
         if self.tree.nodes[i].input.is_none()
@@ -213,7 +218,7 @@ impl RuntimeCore {
             if self.tree.nodes[i].focus.highlight.is_some() && !shown { self.kbd.focus.step(focus_machine::FocusEvent::Pointed); return true; }
             if repeat { return true; }
             if self.link_key(app, i, tx) { return true; }
-            if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() { f(app.states(), tx); }
+            if let Some(f) = self.tree.nodes[i].handlers.on_press.clone() { crate::text::lend(&mut self.text, || f(app.states(), tx)); }
             return true;
         }
         false

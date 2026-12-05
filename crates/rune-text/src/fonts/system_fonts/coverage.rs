@@ -299,10 +299,9 @@ impl TextSystem {
             font_style,
             parley::FontWeight::new(style.weight),
         );
-        let primary_ids = self.active_family_ids(style.family, false);
-        let mut primary_cov = FamilyCoverage::from_ids(primary_ids.clone(), attributes);
-        let mut mono_cov = (!mono_spans.is_empty() && !matches!(style.family, rune_core::tok::Family::Mono | rune_core::tok::Family::SystemMono))
-            .then(|| FamilyCoverage::from_ids(self.active_family_ids(style.family, true), attributes));
+        let mut primary_ids: Option<Vec<FamilyId>> = None;
+        let mut primary_cov: Option<FamilyCoverage> = None;
+        let mut mono_cov: Option<FamilyCoverage> = None;
         let mut cjk_own_cov: Option<FamilyCoverage> = None;
         let mut preferred_emoji_cov: Option<FamilyCoverage> = None;
         let mut selected_color_primary: Option<FamilyCoverage> = None;
@@ -312,6 +311,9 @@ impl TextSystem {
         let (mut cjk, mut cjk_more, mut missing): (Vec<char>, Vec<char>, Vec<char>) = (Vec::new(), Vec::new(), Vec::new());
         let (mut emoji_chars, mut math_chars, mut symbol_math_chars): (Vec<char>, Vec<char>, Vec<char>) = (Vec::new(), Vec::new(), Vec::new());
         let cjk_done = self.fallbacks.cjk.contains(&locale);
+        let has_mono_spans = !mono_spans.is_empty()
+            && !matches!(style.family, rune_core::tok::Family::Mono | rune_core::tok::Family::SystemMono);
+        let weight_bits = style.weight.to_bits();
         let mut route_cursor = 0usize;
         for (idx, ch) in text.char_indices() {
             if ch.is_ascii() {
@@ -326,7 +328,9 @@ impl TextSystem {
             }
             if is_cjk(ch) {
                 let cov = cjk_own_cov.get_or_insert_with(|| {
-                    let mut ids = primary_ids.clone();
+                    let mut ids = primary_ids
+                        .get_or_insert_with(|| self.active_family_ids(style.family, false))
+                        .clone();
                     for &id in &self.fallbacks.own_families {
                         if !ids.contains(&id) {
                             ids.push(id);
@@ -393,14 +397,35 @@ impl TextSystem {
                 continue;
             }
             // An emoji by default (✅ ⚡) wants the colour emoji family as `U+FE0F` does.
-            emoji |= (ch == '\u{FE0F}' || fallback::is_emoji(ch.encode_utf8(&mut [0; 4]))) && self.emoji.is_none() && !self.fallbacks.asked.contains(&'\u{FE0F}');
+            emoji |= (ch as u32) >= fallback::MIN_ROUTE_CHAR
+                && (ch == '\u{FE0F}' || fallback::is_emoji(ch.encode_utf8(&mut [0; 4])))
+                && self.emoji.is_none()
+                && !self.fallbacks.asked.contains(&'\u{FE0F}');
             if needs_no_font(ch) {
                 continue;
             }
-            let in_mono = !mono_spans.is_empty() && mono_spans.get(idx).is_some();
-            let covered = match (in_mono, mono_cov.as_mut()) {
-                (true, Some(cov)) => cov.covers(&mut self.font_cx, ch),
-                _ => primary_cov.covers(&mut self.font_cx, ch),
+            let in_mono = has_mono_spans && mono_spans.get(idx).is_some();
+            let cache_key = (style.family, in_mono, weight_bits, style.italic, ch);
+            let covered = if let Some(&cached) = self.fallbacks.coverage_cache.get(&cache_key) {
+                cached
+            } else {
+                let result = if in_mono {
+                    let cov = mono_cov.get_or_insert_with(|| {
+                        let ids = self.active_family_ids(style.family, true);
+                        FamilyCoverage::from_ids(ids, attributes)
+                    });
+                    cov.covers(&mut self.font_cx, ch)
+                } else {
+                    let cov = primary_cov.get_or_insert_with(|| {
+                        let ids = primary_ids
+                            .get_or_insert_with(|| self.active_family_ids(style.family, false))
+                            .clone();
+                        FamilyCoverage::from_ids(ids, attributes)
+                    });
+                    cov.covers(&mut self.font_cx, ch)
+                };
+                self.fallbacks.coverage_cache.insert(cache_key, result);
+                result
             };
             if covered {
                 continue;

@@ -267,27 +267,31 @@ impl TextSystem {
                 if windfoil && let Some(placed) = self.cached_mask(&key, face) {
                     return landed(placed, out);
                 }
-                let Some(font_ref) = FontRef::from_index(font.data.as_ref(), font.index as usize) else {
+                let Some(kind) = self.face_kind(font) else {
                     return Placed::Other;
                 };
-                // A colour glyph an earlier launch saved: no paint.
-                let color_font = [*b"COLR", *b"CBDT", *b"sbix"].iter().any(|t| font_ref.table(swash::tag_from_bytes(t)).is_some());
-                if color_font && let Some((pixels, at)) = self.cached_color(&color_key, face) {
-                    out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
-                    return Placed::Other;
-                }
-                let mut scaler = self
-                    .scale_cx
-                    .builder(font_ref)
-                    .size(font_size)
-                    .hint(false)
-                    .normalized_coords(coords.iter().copied())
-                    .build();
-                // COLR v1 first (Windows 11's emoji, COLR v1 Noto Color Emoji), then swash's COLR v0 and bitmaps.
-                let v1 = if scaler.has_color_outlines() { crate::raster::colr::rasterize(font.data.as_ref(), font.index, glyph, font_size, coords) } else { None };
-                if let Some((pixels, at)) = v1.or_else(|| rasterize_color(&mut scaler, glyph as u16)) {
-                    out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
-                    return Placed::Other;
+                if kind == windfoil::FaceKind::Color {
+                    // A colour glyph an earlier launch saved: no paint.
+                    if let Some((pixels, at)) = self.cached_color(&color_key, face) {
+                        out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
+                        return Placed::Other;
+                    }
+                    let Some(font_ref) = FontRef::from_index(font.data.as_ref(), font.index as usize) else {
+                        return Placed::Other;
+                    };
+                    let mut scaler = self
+                        .scale_cx
+                        .builder(font_ref)
+                        .size(font_size)
+                        .hint(false)
+                        .normalized_coords(coords.iter().copied())
+                        .build();
+                    // COLR v1 first (Windows 11's emoji, COLR v1 Noto Color Emoji), then swash's COLR v0 and bitmaps.
+                    let v1 = if scaler.has_color_outlines() { crate::raster::colr::rasterize(font.data.as_ref(), font.index, glyph, font_size, coords) } else { None };
+                    if let Some((pixels, at)) = v1.or_else(|| rasterize_color(&mut scaler, glyph as u16)) {
+                        out.push(self.add_color_glyph(color_key, face, pixels, at).quad(gx, gy, glide, ink, byte));
+                        return Placed::Other;
+                    }
                 }
                 // Windfoil masks place their own entries (GPU-filled ones are queued, not uploaded).
                 if windfoil {
@@ -296,6 +300,9 @@ impl TextSystem {
                         return landed(placed, out);
                     }
                 }
+                let Some(font_ref) = FontRef::from_index(font.data.as_ref(), font.index as usize) else {
+                    return Placed::Other;
+                };
                 let (phase_x, shift_y) = (subpx as f32 / coretext_match::PHASES, subpy as f32 / GLIDE_PHASES as f32);
                 #[cfg(target_os = "windows")]
                 let placed = (direct_write && !face.bold).then(|| self.windows.rasterize(&mut self.atlas, &windows::Job {

@@ -126,6 +126,7 @@ impl TextSystem {
                 self.mono_scripts = Some(present_families(&mut self.font_cx.collection, fallback::MONO_SCRIPT_FAMILIES));
                 self.fallbacks.async_load.mark_mono_scripts_loaded();
             }
+            self.fallbacks.invalidate_coverage();
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -155,6 +156,7 @@ impl TextSystem {
             ));
             self.fallbacks.async_load.mark_mono_scripts_loaded();
         }
+        self.fallbacks.invalidate_coverage();
     }
 
     pub(super) fn load_cjk_fallback_maybe_async(&mut self, cjk: Vec<char>, locale: Option<&str>, cjk_done: bool) {
@@ -177,6 +179,7 @@ impl TextSystem {
                     self.fallbacks.system_cjk.push(id);
                 }
             }
+            self.fallbacks.invalidate_coverage();
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -202,6 +205,7 @@ impl TextSystem {
                 self.fallbacks.system_cjk.push(id);
             }
         }
+        self.fallbacks.invalidate_coverage();
     }
 
     #[cfg(not(windows))]
@@ -249,6 +253,7 @@ impl TextSystem {
                     self.add_fallback_emoji_preloaded(&family, emoji_entries);
                 }
             }
+            self.fallbacks.invalidate_coverage();
             return true;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -293,6 +298,7 @@ impl TextSystem {
                     for name in present_families(&mut self.font_cx.collection, super::EMOJI_FAMILIES) {
                         self.push_symbol_family(name, true);
                     }
+                    self.fallbacks.invalidate_coverage();
                 }
                 #[cfg(windows)]
                 self.add_symbol_entries(entries);
@@ -325,6 +331,7 @@ impl TextSystem {
             load_preloaded(&mut self.font_cx.collection, &mut self.font_files, entries);
             self.math = Some(present_families(&mut self.font_cx.collection, fallback::MATH_FAMILIES));
             self.fallbacks.async_load.mark_math_loaded();
+            self.fallbacks.invalidate_coverage();
             return true;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -341,6 +348,7 @@ impl TextSystem {
             fallback::MATH_FAMILIES,
         ));
         self.fallbacks.async_load.mark_math_loaded();
+        self.fallbacks.invalidate_coverage();
         true
     }
 
@@ -435,6 +443,7 @@ impl TextSystem {
             names.retain(|name| self.font_cx.collection.family_id(name).is_some());
             self.system_mono = Some(names);
             self.fallbacks.async_load.mark_system_mono_loaded();
+            self.fallbacks.invalidate_coverage();
             return self.system_mono.as_deref().unwrap_or_default();
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -448,12 +457,19 @@ impl TextSystem {
         let names = super::load_system_mono(&mut self.font_cx.collection, &mut self.font_files);
         self.system_mono = Some(names);
         self.fallbacks.async_load.mark_system_mono_loaded();
+        self.fallbacks.invalidate_coverage();
         self.system_mono.as_deref().unwrap_or_default()
     }
 
     pub(crate) fn load_installed_maybe_async(&mut self, list: &str, emoji_mode: bool) {
         if !system_fonts_enabled() {
             return;
+        }
+        if !emoji_mode && !list.contains(',') {
+            let trimmed = list.trim().trim_matches(|c| c == '"' || c == '\'');
+            if !trimmed.is_empty() && self.font_cx.collection.family_id(trimmed).is_some() {
+                return;
+            }
         }
         let parsed = if emoji_mode {
             super::emoji_family_list(list)
@@ -475,6 +491,7 @@ impl TextSystem {
             }
             if let Some(entries) = try_cached_family_entries(&[name.as_str()]) {
                 load_preloaded(&mut self.font_cx.collection, &mut self.font_files, entries);
+                self.fallbacks.invalidate_coverage();
                 continue;
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -487,6 +504,7 @@ impl TextSystem {
                 &mut self.font_files,
                 super::installed_family_files(&name),
             );
+            self.fallbacks.invalidate_coverage();
         }
     }
 }

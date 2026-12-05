@@ -297,13 +297,13 @@ impl RuntimeCore {
             A11yAct::Step(delta) => {
                 let Some(f) = self.node(&path).and_then(|n| n.focus.step.clone()) else { return false };
                 log_event!(self, "a11y step {delta} {path}");
-                f(app.states(), delta, tx);
+                crate::text::lend(&mut self.text, || f(app.states(), delta, tx));
                 true
             }
             A11yAct::SetNumericValue(value) => {
                 let Some(f) = self.node(&path).and_then(|n| n.focus.set_value.clone()) else { return false };
                 log_event!(self, "a11y set_value {value} {path}");
-                f(app.states(), value, tx);
+                crate::text::lend(&mut self.text, || f(app.states(), value, tx));
                 true
             }
             A11yAct::SetValue(value) => {
@@ -363,7 +363,7 @@ impl RuntimeCore {
                     .collect();
                 if handlers.is_empty() { return false; }
                 log_event!(self, "a11y delegate {action:?} {target_key}");
-                handlers.into_iter().any(|f| Tx::took(f(app.states(), &target_key, action, tx), tx))
+                handlers.into_iter().any(|f| Tx::took(crate::text::lend(&mut self.text, || f(app.states(), &target_key, action, tx)), tx))
             }
             A11yAct::CustomAction(action_id) => {
                 let Some(i) = self.node_index(&path) else { return false };
@@ -378,7 +378,7 @@ impl RuntimeCore {
                     return false;
                 };
                 log_event!(self, "a11y custom_action {action_id} {path}");
-                handler(app.states(), tx);
+                crate::text::lend(&mut self.text, || handler(app.states(), tx));
                 true
             }
         }
