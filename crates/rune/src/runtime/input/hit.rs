@@ -890,5 +890,8 @@ fn slant_contains(box_edges: [f32; 4], slant: f32, x: f32, y: f32) -> bool {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "hit_tests.rs"]
 mod tests;
+}

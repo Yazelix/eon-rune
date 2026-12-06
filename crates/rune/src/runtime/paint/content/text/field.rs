@@ -402,5 +402,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "field_tests.rs"]
 mod tests;
+}

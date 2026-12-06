@@ -433,5 +433,8 @@ impl TextQuads {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "quads_tests.rs"]
 mod tests;
+}

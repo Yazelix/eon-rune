@@ -98,5 +98,8 @@ pub(super) fn finish_snapshot(state: &mut HeadlessLoop<'_>, pool: &mut WindowPoo
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "clip_tests.rs"]
 mod tests;
+}

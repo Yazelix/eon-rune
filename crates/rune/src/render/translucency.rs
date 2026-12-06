@@ -78,6 +78,8 @@ fn takes_over(pick: wgpu::DeviceType, candidate: wgpu::DeviceType) -> bool {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 mod tests {
     /// lavapipe never takes a translucent overlay from a hardware adapter (hex#1216), but a
     /// hardware adapter may still take one from software, and GPUs from each other.
@@ -107,4 +109,5 @@ mod tests {
         #[cfg(not(target_os = "windows"))]
         assert_eq!(backends, wgpu::Backends::all());
     }
+}
 }

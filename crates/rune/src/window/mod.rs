@@ -234,8 +234,17 @@ pub(crate) use wake::ParkedGpuInfo;
 pub(crate) use wake::{WakeEvent, WakeGate};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod dispatch_env_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod gpu_surface_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod tests;
+}

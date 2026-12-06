@@ -835,5 +835,8 @@ impl crate::runtime::RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "capture_hit_tests.rs"]
 mod hit_tests;
+}

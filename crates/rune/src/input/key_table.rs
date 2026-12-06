@@ -492,6 +492,8 @@ pub(crate) fn title_case(name: &str) -> String {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod tests {
     use std::collections::HashSet;
 
@@ -637,4 +639,5 @@ mod tests {
             assert_eq!(physical_key_from_dom(bad), None, "should reject {bad:?}");
         }
     }
+}
 }

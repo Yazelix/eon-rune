@@ -9,7 +9,10 @@ pub(crate) mod macos;
 #[cfg(any(test, all(target_os = "windows", feature = "windows-system-material")))]
 pub(crate) mod windows;
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 mod tests;
+}
 
 use crate::Color;
 use rune_motion::NodeId;

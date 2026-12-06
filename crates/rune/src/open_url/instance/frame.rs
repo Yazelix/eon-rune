@@ -270,5 +270,8 @@ pub(super) fn decode_v2(body: &[u8]) -> Option<DecodedMessage> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "frame_tests.rs"]
 mod tests;
+}

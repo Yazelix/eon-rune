@@ -39,7 +39,10 @@ use super::text::undo::UndoGestureState;
 mod lifecycle;
 mod scale;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod scale_tests;
+}
 mod selection;
 mod share;
 mod step;

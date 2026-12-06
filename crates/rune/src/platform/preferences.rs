@@ -916,5 +916,8 @@ pub(crate) mod test_overrides {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "preferences_tests.rs"]
 mod tests;
+}

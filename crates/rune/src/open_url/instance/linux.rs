@@ -252,6 +252,9 @@ fn wait_free(path: &Path) {
     std::fs::remove_file(path).ok();
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, target_os = "macos"))]
 #[path = "linux_tests.rs"]
 mod tests;
+}

@@ -86,5 +86,8 @@ pub(crate) fn match_offered<'a>(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "mime_tests.rs"]
 mod tests;
+}

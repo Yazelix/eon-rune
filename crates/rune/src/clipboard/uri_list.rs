@@ -156,5 +156,8 @@ fn bytes_to_path(bytes: Vec<u8>) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "uri_list_tests.rs"]
 mod tests;
+}

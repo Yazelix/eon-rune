@@ -551,5 +551,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "drag_edge_tests.rs"]
 mod tests;
+}

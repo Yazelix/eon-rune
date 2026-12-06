@@ -770,8 +770,14 @@ fn reads_text_layout(action: &Action) -> bool {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "action_merge_tests.rs"]
 mod merge_tests;
+}
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "action_tests.rs"]
 mod tests;
+}

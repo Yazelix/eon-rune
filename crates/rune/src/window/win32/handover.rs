@@ -236,5 +236,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(30);
 const TRIES: u8 = 3;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "handover_tests.rs"]
 mod tests;
+}

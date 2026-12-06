@@ -319,5 +319,8 @@ fn launch_asks_no_activation() -> bool {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "cloak_tests.rs"]
 mod tests;
+}

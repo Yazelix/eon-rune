@@ -591,5 +591,8 @@ impl Drop for KeyWatchdog {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "key_watchdog_tests.rs"]
 mod tests;
+}

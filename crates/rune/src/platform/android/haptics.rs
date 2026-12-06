@@ -8,8 +8,11 @@
 use crate::{Haptic, HapticOutcome, ImpactStrength};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "haptics_tests.rs"]
 mod tests;
+}
 
 /// `android.view.HapticFeedbackConstants.LONG_PRESS` (API 3).
 pub(crate) const LONG_PRESS: i32 = 0;

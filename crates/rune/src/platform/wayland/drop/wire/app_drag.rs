@@ -481,5 +481,8 @@ pub(crate) fn active_app_drag_mime_for_display(display_ptr: usize) -> Option<Str
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "app_drag_tests.rs"]
 mod tests;
+}

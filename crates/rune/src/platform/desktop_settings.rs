@@ -233,5 +233,8 @@ mod dbus {
 pub(crate) use dbus::{changed, reads};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "desktop_settings_tests.rs"]
 mod tests;
+}

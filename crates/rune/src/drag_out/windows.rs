@@ -409,6 +409,8 @@ impl IDropSource_Impl for Source_Impl {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use windows::Win32::System::Com::DATADIR_GET;
@@ -562,4 +564,5 @@ mod tests {
         assert_eq!(outcome(err, DROPEFFECT_NONE, SourceEnd::Released), DragOutcome::Cancelled);
         assert_eq!(outcome(err, DROPEFFECT_NONE, SourceEnd::Escaped), DragOutcome::Cancelled);
     }
+}
 }

@@ -24,8 +24,17 @@ pub(crate) mod traits;
 pub(crate) mod undo;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod geometry_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod undo_tests;
+}

@@ -746,25 +746,43 @@ pub(crate) fn prepare_sticky_row(row: &mut El, pinned_out_of_window: Option<(f32
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "virtual_rows_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { layout =>
 #[cfg(test)]
 #[path = "virtual_rows_append_tests.rs"]
 mod append_tests;
+}
 
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "virtual_rows_heights_tests.rs"]
 mod heights_tests;
+}
 
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "virtual_rows_overscan_tests.rs"]
 mod overscan_tests;
+}
 
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "virtual_rows_reveal_tests.rs"]
 mod reveal_tests;
+}
 
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "erased_virtual_tests.rs"]
 mod erased_virtual_tests;
+}

@@ -788,13 +788,22 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "primitives_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "group_paint_tests.rs"]
 mod group_paint_tests;
+}
 
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "slant_tests.rs"]
 mod slant_tests;
+}

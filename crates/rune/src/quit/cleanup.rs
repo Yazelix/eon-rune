@@ -671,6 +671,9 @@ mod desktop {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use desktop::*;
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "cleanup_tests.rs"]
 mod tests;
+}

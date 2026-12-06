@@ -213,5 +213,8 @@ impl<S: 'static> Runtime<S> {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "headless_lifecycle_tests.rs"]
 mod tests;
+}

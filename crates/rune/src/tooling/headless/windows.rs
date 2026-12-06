@@ -16,9 +16,12 @@ use crate::{WindowHandle, WindowSpec};
 // rather than `headless/windows/`; name the file so it is found beside this one.
 #[path = "windows/target.rs"]
 mod target;
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "windows/target_tests.rs"]
 mod target_tests;
+}
 
 use super::HeadlessWake;
 use super::app::{HeadlessApp, TypedHeadlessApp};

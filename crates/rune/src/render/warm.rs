@@ -439,5 +439,8 @@ pub(super) fn reopen() {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "warm_owner_tests.rs"]
 mod owner_tests;
+}

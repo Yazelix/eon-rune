@@ -329,5 +329,8 @@ pub(super) fn read(source: &impl Monitors) -> Vec<Display> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "displays_tests.rs"]
 mod tests;
+}

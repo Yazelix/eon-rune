@@ -29,5 +29,8 @@ pub(crate) use wire::{
 pub(crate) use wire::{ensure_clipboard_for_display, has_controller, has_watch};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "drop/tests.rs"]
 mod tests;
+}

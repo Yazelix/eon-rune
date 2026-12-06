@@ -306,6 +306,9 @@ impl super::OverlayCore {
     }
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "wayland_layer_tests.rs"]
 mod tests;
+}

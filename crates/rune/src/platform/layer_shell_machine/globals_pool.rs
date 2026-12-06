@@ -127,5 +127,8 @@ impl DrainTracker {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "globals_pool_tests.rs"]
 mod tests;
+}

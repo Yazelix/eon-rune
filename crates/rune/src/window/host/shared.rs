@@ -277,5 +277,8 @@ impl Host {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "shared_tests.rs"]
 mod tests;
+}

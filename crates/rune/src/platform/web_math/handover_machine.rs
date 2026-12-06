@@ -278,5 +278,8 @@ pub(crate) const fn should_redraw_after_gpu_check(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "handover_machine_tests.rs"]
 mod tests;
+}

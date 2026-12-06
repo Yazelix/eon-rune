@@ -296,5 +296,8 @@ pub(crate) fn clear_window_focus(window: &winit::window::Window) {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "pointer_tests.rs"]
 mod tests;
+}

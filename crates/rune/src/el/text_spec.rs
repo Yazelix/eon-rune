@@ -522,5 +522,8 @@ impl std::fmt::Debug for TextSpec {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "text_spec_tests.rs"]
 mod tests;
+}

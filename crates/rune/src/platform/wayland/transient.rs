@@ -54,5 +54,8 @@ pub(crate) const fn classify_foreign_import(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "transient_tests.rs"]
 mod tests;
+}

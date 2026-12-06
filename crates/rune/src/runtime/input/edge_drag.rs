@@ -274,5 +274,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "edge_drag_tests.rs"]
 mod tests;
+}

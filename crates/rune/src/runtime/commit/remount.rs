@@ -11,7 +11,10 @@ use super::*;
 pub(super) mod eligibility;
 mod emit;
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 mod tests;
+}
 
 use emit::{EmitCtx, ListPlan, Plan};
 

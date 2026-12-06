@@ -789,8 +789,17 @@ pub(crate) use policy::{advanced_effects_if_started, current_policy, notify_wm_s
 pub(crate) use real::Materials;
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 mod acrylic_tests;
+}
+#[cfg(test)]
+test_group! { core =>
 #[cfg(test)]
 mod probe_tests;
+}
+#[cfg(test)]
+test_group! { core =>
 #[cfg(test)]
 mod tests;
+}

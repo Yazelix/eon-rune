@@ -547,5 +547,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "modal_secondary_repost_tests.rs"]
 mod modal_secondary_repost_tests;
+}

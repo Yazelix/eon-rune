@@ -314,9 +314,14 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "snap_phase_tests.rs"]
 mod snap_phase_tests;
+}
 
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -379,4 +384,5 @@ mod tests {
         assert_eq!(next, PixelHold::Stepping { drawn: grid(100.02, 2.0), dir: 1, pinned: true });
     }
 
+}
 }

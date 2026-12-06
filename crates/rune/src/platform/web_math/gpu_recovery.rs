@@ -300,5 +300,8 @@ impl WebTerminal {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "gpu_recovery_tests.rs"]
 mod tests;
+}

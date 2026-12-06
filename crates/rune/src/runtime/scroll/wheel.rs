@@ -395,5 +395,8 @@ fn duration(delta: f64, scale: f64) -> f64 {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "wheel_tests.rs"]
 mod tests;
+}

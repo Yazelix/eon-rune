@@ -431,7 +431,13 @@ pub(crate) fn poll_round_cap(rounds: usize) {
 #[inline(always)]
 pub(crate) fn poll_round_cap(_rounds: usize) {}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, debug_assertions))]
 mod commits_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, debug_assertions))]
 mod tests;
+}

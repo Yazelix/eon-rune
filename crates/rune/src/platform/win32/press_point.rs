@@ -184,5 +184,8 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, wparam: WPARAM, lpa
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "press_point_tests.rs"]
 mod tests;
+}

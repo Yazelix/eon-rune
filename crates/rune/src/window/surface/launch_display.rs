@@ -188,5 +188,8 @@ impl super::Win {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "launch_display_tests.rs"]
 mod tests;
+}

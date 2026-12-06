@@ -288,5 +288,8 @@ pub(crate) fn server_resize_edges(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "linux_tests.rs"]
 mod tests;
+}

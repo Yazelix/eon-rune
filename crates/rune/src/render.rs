@@ -47,7 +47,10 @@ mod vulkan_icd;
 pub(crate) mod warm_machine;
 pub(crate) mod warmup;
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 mod wgsl_minify;
+}
 #[cfg(target_os = "macos")]
 mod windfoil_metallib;
 
@@ -67,31 +70,61 @@ pub(crate) use layers::isolated_surfaces;
 pub use loss_latch::GpuLossPolicy;
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 mod abi_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 mod backdrop_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod external_gpu_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod image_p3_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod image_scaled_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 mod image_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "render/native_surface_tests.rs"]
 mod native_surface;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod opacity_tests;
+}
 #[cfg(test)]
 mod prewarm_tests;
 #[cfg(test)]
 pub(crate) use prewarm_tests::lock_prewarm_for_test;
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "render/warm_tests.rs"]
 mod warm_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod webgl_shader_tests;
+}
 
 use pass::{ActivePass, Backdrop};
 

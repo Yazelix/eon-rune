@@ -464,6 +464,9 @@ fn acquire_checked_with<T>(
     }
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "pacing_tests.rs"]
 mod tests;
+}

@@ -34,5 +34,8 @@ pub(crate) fn union_u32(a: [u32; 4], b: [u32; 4]) -> [u32; 4] {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "rect/tests.rs"]
 mod tests;
+}

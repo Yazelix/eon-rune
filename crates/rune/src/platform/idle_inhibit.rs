@@ -184,5 +184,8 @@ fn acquire_platform(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "idle_inhibit/tests.rs"]
 mod tests;
+}

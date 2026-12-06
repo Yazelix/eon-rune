@@ -109,5 +109,8 @@ impl<S: 'static> crate::App<S> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "resize_edges_tests.rs"]
 mod tests;
+}

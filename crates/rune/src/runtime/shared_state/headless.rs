@@ -790,11 +790,20 @@ impl<S: 'static> Runtime<S> {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "headless_focus_tests.rs"]
 mod focus_tests;
+}
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 #[path = "headless_handle_tests.rs"]
 mod handle_tests;
+}
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 #[path = "headless_tests.rs"]
 mod tests;
+}

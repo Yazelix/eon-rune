@@ -656,5 +656,8 @@ pub(crate) fn is_registered(device: &wgpu::Device) -> bool {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "cache_tests.rs"]
 mod tests;
+}

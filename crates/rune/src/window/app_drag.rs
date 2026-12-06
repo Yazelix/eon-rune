@@ -258,5 +258,8 @@ pub(in crate::window) fn route_cross_window_app_drag(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "app_drag_tests.rs"]
 mod tests;
+}

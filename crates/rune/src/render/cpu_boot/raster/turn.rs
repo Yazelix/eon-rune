@@ -93,5 +93,8 @@ impl Painter<'_, '_> {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "turn_tests.rs"]
 mod tests;
+}

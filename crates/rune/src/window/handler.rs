@@ -535,6 +535,8 @@ impl ApplicationHandler<WakeEvent> for Windows {
     }
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::PendingDisplayTicks;
@@ -555,4 +557,5 @@ mod tests {
         q.clear();
         assert!(q.take().is_empty(), "clear discards pending ticks");
     }
+}
 }

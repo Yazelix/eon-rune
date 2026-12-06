@@ -530,5 +530,8 @@ impl AfterPresentedTracker {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 #[path = "after_presented_tests.rs"]
 mod tests;
+}

@@ -161,5 +161,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "node_lists_tests.rs"]
 mod tests;
+}

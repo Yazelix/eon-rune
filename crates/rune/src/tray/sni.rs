@@ -443,5 +443,8 @@ impl Drop for Native {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "sni_tests.rs"]
 mod tests;
+}

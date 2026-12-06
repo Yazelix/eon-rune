@@ -59,19 +59,34 @@ use crate::runtime::layout_read::LayoutRects;
 mod built;
 pub(crate) mod deferred;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod deferred_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod regression_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod derived_tests;
+}
 mod reads;
 mod region;
 mod retention;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod retention_tests;
+}
 pub(crate) mod snapshot;
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod tests;
+}
 
 pub(crate) use built::Built;
 #[cfg(test)]

@@ -120,5 +120,8 @@ pub(crate) const fn can_take_pending_gpu(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "cpu_canvas_tests.rs"]
 mod tests;
+}

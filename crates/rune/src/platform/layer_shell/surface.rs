@@ -882,6 +882,9 @@ impl Drop for LayerSurface {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "surface_tests.rs"]
 mod tests;
+}
 

@@ -822,13 +822,22 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "key_layer_tests.rs"]
 mod key_layer_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "key_preview_tests.rs"]
 mod key_preview_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "key_scroll_tests.rs"]
 mod key_scroll_tests;
+}

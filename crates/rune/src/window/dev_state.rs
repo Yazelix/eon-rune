@@ -397,5 +397,8 @@ mod unix_sigterm {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "dev_state_tests.rs"]
 mod tests;
+}

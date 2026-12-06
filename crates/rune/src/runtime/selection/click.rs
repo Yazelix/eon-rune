@@ -668,9 +668,15 @@ fn input_glyph_offset(
 }
 
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 #[path = "../input_click_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { selection =>
 #[cfg(test)]
 #[path = "input_press_tests.rs"]
 mod input_press_tests;
+}

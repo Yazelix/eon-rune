@@ -406,6 +406,21 @@ $S --playground 'Controls/Button' --stage-only --video button.mp4 --fps 240 --vi
   Keyed crops, idle-stop and clip sidecars operate on single-window captures (including
   `--window KEY`), not the `--desktop` compositor.
 
+## Tests
+
+`cargo test -p rune --jobs 1` runs all eight Rune unit harnesses, integration tests, and doctests.
+Use `--lib` for the core unit group or `--test unit_layout_tests` for a specific group. The
+other groups are `unit_app_tests`, `unit_input_tests`, `unit_motion_tests`, `unit_native_tests`,
+`unit_paint_tests`, and `unit_selection_tests`. The extracted crates each run their own unit
+tests. Cargo reports that `src/lib.rs` belongs to multiple targets because the eight Rune groups
+share that entry point. Each group compiles separately to keep peak memory bounded.
+
+Keep tests beside their owners. `test_group!` assigns the registration to a single harness,
+while shared test helpers remain available to every group that needs them. Run
+`python3 scripts/test-shards.py --check` after changing a registration. The script can strip
+and restore test registrations for merges and formatting. Rustfmt treats `test_group!` as
+opaque, so format standalone test files directly.
+
 ## Live Rust editing
 
 Use [`rune-cli`](../rune-cli/README.md) (`rune dev`) for cross-platform hot-patching and

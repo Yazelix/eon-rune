@@ -732,6 +732,12 @@ impl El {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod chain_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod key_tests;
+}

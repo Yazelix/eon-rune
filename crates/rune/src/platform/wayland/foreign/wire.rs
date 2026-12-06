@@ -344,6 +344,8 @@ pub(crate) fn shutdown() {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use std::io::Read;
     use std::os::unix::net::UnixStream;
@@ -646,4 +648,5 @@ mod tests {
         server_thread.join().unwrap();
         Ok(())
     }
+}
 }

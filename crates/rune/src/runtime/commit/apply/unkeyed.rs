@@ -392,5 +392,8 @@ pub(super) fn warn_count() -> usize {
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "unkeyed_tests.rs"]
 mod tests;
+}

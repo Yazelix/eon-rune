@@ -788,9 +788,15 @@ impl Renderer {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "damaged_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "damaged_effect_tests.rs"]
 mod effect_tests;
+}

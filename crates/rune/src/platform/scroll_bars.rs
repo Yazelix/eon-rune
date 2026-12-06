@@ -532,6 +532,8 @@ pub(crate) mod test_overrides {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
@@ -728,4 +730,5 @@ mod tests {
             .expect("worker thread panicked");
         assert_eq!(direct, worker);
     }
+}
 }

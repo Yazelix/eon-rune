@@ -509,8 +509,14 @@ impl OverlayCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "../input_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "../hold_tests.rs"]
 mod hold_tests;
+}

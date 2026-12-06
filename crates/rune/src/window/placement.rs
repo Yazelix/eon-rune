@@ -798,5 +798,8 @@ pub(in crate::window) fn centered_physical_position(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "placement_tests.rs"]
 mod tests;
+}

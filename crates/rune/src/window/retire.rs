@@ -202,5 +202,8 @@ impl Retire<Weak<Gpu>> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "retire_tests.rs"]
 pub(crate) mod tests;
+}

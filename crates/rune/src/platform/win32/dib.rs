@@ -237,5 +237,8 @@ pub(crate) fn free_later(dib: Dib) {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "dib_tests.rs"]
 mod tests;
+}

@@ -192,5 +192,8 @@ pub(in crate::window) fn is_system_pointer(event: &WindowEvent) -> bool {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "window_script_tests.rs"]
 mod tests;
+}

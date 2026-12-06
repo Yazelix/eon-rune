@@ -639,5 +639,8 @@ impl Drop for SessionLockWire {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "session_lock_tests.rs"]
 pub(crate) mod tests;
+}

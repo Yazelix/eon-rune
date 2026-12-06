@@ -332,6 +332,8 @@ fn pasteboard_items(start: &DragOutStart) -> Vec<Retained<NSPasteboardItem>> {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -473,4 +475,5 @@ mod tests {
             assert!(second.dataForType(&kde_uti).is_none(), "custom data rides on the first item only");
         }
     }
+}
 }

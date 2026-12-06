@@ -597,5 +597,8 @@ pub struct FrameStats {
     pub shaped: u32,
 }
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "width_hold_tests.rs"]
 mod width_hold_tests;
+}

@@ -300,5 +300,8 @@ impl WakeGate {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "wake_tests.rs"]
 mod tests;
+}

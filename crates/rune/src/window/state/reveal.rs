@@ -143,5 +143,8 @@ pub(in crate::window) const fn create_visible(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "reveal_tests.rs"]
 mod tests;
+}

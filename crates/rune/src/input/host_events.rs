@@ -825,13 +825,22 @@ pub(crate) fn refresh_focus_preferences(
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "host_events_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "host_events_wheel_tests.rs"]
 mod wheel_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "host_events_ime_tests.rs"]
 mod ime_tests;
+}

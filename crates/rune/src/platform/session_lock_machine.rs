@@ -389,5 +389,8 @@ fn remove_output_entry(surfaces: &mut Vec<SurfaceEntry>, output_id: u32) -> Effe
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "session_lock_machine_tests.rs"]
 mod tests;
+}

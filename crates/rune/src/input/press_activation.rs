@@ -129,5 +129,8 @@ pub(crate) fn for_window(window: &winit::window::Window) -> PlatformActivation {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "press_activation_tests.rs"]
 mod tests;
+}

@@ -211,5 +211,8 @@ fn teardown_now(effects: crate::machine::Effects<FrameTeardownEffect>) -> bool {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "terminal_tests.rs"]
 mod tests;
+}

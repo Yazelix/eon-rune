@@ -361,6 +361,8 @@ pub(super) struct GlobalsInner {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::take_bound;
 
@@ -378,4 +380,5 @@ mod tests {
         let mut slot: Option<(u32, u8)> = None;
         assert_eq!(take_bound(&mut slot, 3), None);
     }
+}
 }

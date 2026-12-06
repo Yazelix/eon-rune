@@ -796,5 +796,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "app_drag_tests.rs"]
 mod tests;
+}

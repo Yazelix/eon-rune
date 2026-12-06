@@ -41,14 +41,23 @@ pub(crate) use window::FullScreenRequest;
 pub use window::Shell;
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod cold_tests;
+}
 
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 #[path = "tx/wake_tests.rs"]
 mod wake_tests;
+}
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod tests;
+}
 
 /// What a handler may say about the commit it causes.
 #[derive(Clone, Debug, Default)]

@@ -137,5 +137,8 @@ impl Fill {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "fill_tests.rs"]
 mod fill_tests;
+}

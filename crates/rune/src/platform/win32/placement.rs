@@ -360,5 +360,8 @@ pub(crate) fn restore_minimized(window: &winit::window::Window, was_minimized_fr
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "placement_tests.rs"]
 mod tests;
+}

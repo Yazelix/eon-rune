@@ -568,5 +568,8 @@ pub(super) fn x11_modifier_keycodes(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "double_tap_tests.rs"]
 mod tests;
+}

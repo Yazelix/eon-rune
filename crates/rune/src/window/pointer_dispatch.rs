@@ -146,5 +146,8 @@ impl<S: 'static> crate::App<S> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "pointer_dispatch_tests.rs"]
 mod tests;
+}

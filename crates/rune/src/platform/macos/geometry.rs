@@ -254,5 +254,8 @@ pub(super) fn overlay_rect_on_sized(at: crate::overlay::Placement, options: &Ove
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "geometry_tests.rs"]
 mod tests;
+}

@@ -506,5 +506,8 @@ pub(crate) fn name(role: Role) -> String {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "roles_tests.rs"]
 mod tests;
+}

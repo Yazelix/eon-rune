@@ -408,5 +408,8 @@ pub(in crate::runtime) fn clamped_height(l: &Layout<Ink>, spec: &TextSpec, scale
     }
 }
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "text_layout_tests.rs"]
 mod tests;
+}

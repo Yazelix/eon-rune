@@ -562,6 +562,8 @@ mod native {
     }
 
     #[cfg(test)]
+    test_group! { native =>
+    #[cfg(test)]
     mod helper_tests {
         use super::*;
 
@@ -577,11 +579,15 @@ mod native {
             assert_eq!(query.resolve(Some(monitor)).unwrap(), Some(monitor));
         }
     }
+    }
 }
 
 #[cfg(x11)]
 pub(crate) use native::{read, work_area};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "wm_state_tests.rs"]
 mod tests;
+}

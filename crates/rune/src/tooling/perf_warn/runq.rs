@@ -49,6 +49,8 @@ pub(crate) fn blocked_ms(wall: f64, cpu: f64, wait: Option<f64>, loaded: bool) -
     (blocked > STALL_MS && blocked > STALL_CPU_RATIO * cpu).then_some(blocked)
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, debug_assertions))]
 mod tests {
     use super::*;
@@ -86,4 +88,5 @@ mod tests {
     fn overloaded_is_false_without_load_average() {
         assert!(!overloaded());
     }
+}
 }

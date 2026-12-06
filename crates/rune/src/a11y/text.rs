@@ -15,7 +15,10 @@ mod long_field;
 mod positioned;
 pub(crate) mod runs;
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod tests;
+}
 mod uncopied;
 
 pub(super) use runs::{Line, byte_at, lines};

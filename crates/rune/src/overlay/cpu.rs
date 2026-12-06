@@ -383,5 +383,8 @@ impl<S: LayeredSeam> CpuPaintEngine<S> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "cpu_tests.rs"]
 mod tests;
+}

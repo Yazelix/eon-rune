@@ -321,5 +321,8 @@ impl PowerWatch {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "power/tests.rs"]
 mod tests;
+}

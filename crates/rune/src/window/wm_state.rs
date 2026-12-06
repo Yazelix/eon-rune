@@ -260,5 +260,8 @@ impl WindowManagerState {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "wm_state_tests.rs"]
 mod tests;
+}

@@ -176,6 +176,8 @@ impl AlphaSurface {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 mod tests {
     #[test]
     fn gpu_straight_alpha_matches_cpu_reference() {
@@ -209,4 +211,5 @@ mod tests {
             }
         }
     }
+}
 }

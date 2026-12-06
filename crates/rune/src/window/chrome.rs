@@ -20,7 +20,10 @@ pub(in crate::window) mod linux_wm_state;
 pub(in crate::window) mod mac;
 pub(in crate::window) mod platform_sync;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}
 
 pub(in crate::window) use platform_sync::sync_platform_core;
 

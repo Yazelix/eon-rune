@@ -332,9 +332,15 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "modal_focus_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "modal_scope_tests.rs"]
 mod scope_tests;
+}

@@ -73,5 +73,8 @@ impl HiddenDrawable {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "hidden_drawable_tests.rs"]
 mod tests;
+}

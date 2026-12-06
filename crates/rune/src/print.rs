@@ -40,7 +40,10 @@ mod linux;
 mod macos;
 pub(crate) mod pdf;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}
 #[cfg(any(test, target_arch = "wasm32"))]
 mod web;
 #[cfg(any(test, target_os = "windows"))]

@@ -776,5 +776,8 @@ impl IosTreeState {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "tree_tests.rs"]
 mod tree_tests;
+}

@@ -139,6 +139,9 @@ pub(crate) fn output_crtc(output: u32) -> Option<u32> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "overlay_tests.rs"]
 mod tests;
+}
 

@@ -163,6 +163,8 @@ impl TitlebarSet {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod set_tests {
     use super::*;
 
@@ -225,6 +227,7 @@ mod set_tests {
         assert!(TitlebarSet { titlebar: Some(Titlebar::new(52.0)), height: None }.over(owned).has_own_frame());
         assert_eq!(TitlebarSet { titlebar: Some(Titlebar::new(52.0)), height: None }.over(owned).height(), 52.0);
     }
+}
 }
 
 /// What the window's own controls take of the app's titlebar, in points

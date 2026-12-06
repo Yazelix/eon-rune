@@ -857,5 +857,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "drop_hold_tests.rs"]
 mod hold_tests;
+}

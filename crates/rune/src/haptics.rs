@@ -330,5 +330,8 @@ impl<S: 'static> crate::Runtime<S> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "haptics_tests.rs"]
 mod tests;
+}

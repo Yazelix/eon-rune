@@ -12,4 +12,7 @@ mod wheel;
 pub(in crate::runtime) const CLICK_SLOP: f32 = 4.0;
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod control_click_presses_tests;
+}

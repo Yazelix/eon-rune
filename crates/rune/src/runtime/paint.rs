@@ -27,4 +27,7 @@ pub(super) mod tracks;
 pub(super) mod web_image;
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 mod rigid_snap_tests;
+}

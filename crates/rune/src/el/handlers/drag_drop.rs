@@ -641,5 +641,8 @@ impl El {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "erased_drag_tests.rs"]
 mod erased_drag_tests;
+}

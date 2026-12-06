@@ -19,8 +19,11 @@ mod headless_lifecycle;
 pub(crate) use headless::HeadlessSharedState;
 pub(crate) use headless_lifecycle::HeadlessLifecycle;
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "shared_state/turn_scope_tests.rs"]
 mod turn_scope_tests;
+}
 
 use super::{AppDriver, AppRefMut, Env, KeyEvent, Runtime, RuntimeCore, RuntimeHooks, Tx, Waker};
 use crate::SharedWindowSpec;
@@ -905,4 +908,7 @@ impl<S: 'static> std::ops::DerefMut for HostRuntime<S> {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 mod tests;
+}

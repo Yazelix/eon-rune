@@ -368,5 +368,8 @@ impl PresentBaseline {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "cull_tests.rs"]
 mod tests;
+}

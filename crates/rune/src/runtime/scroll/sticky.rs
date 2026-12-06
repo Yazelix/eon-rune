@@ -700,9 +700,15 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "sticky_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 #[path = "sticky_virtual_tests.rs"]
 mod virtual_tests;
+}

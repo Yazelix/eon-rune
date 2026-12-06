@@ -369,5 +369,8 @@ impl<S> Cx<S> {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "window_size_tests.rs"]
 mod window_size_tests;
+}

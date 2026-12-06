@@ -5,11 +5,20 @@ mod handles;
 mod setters;
 mod text;
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod handles_tests;
+}
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 mod erased_tests;
+}
+#[cfg(test)]
+test_group! { app =>
 #[cfg(test)]
 mod erased_extra_tests;
+}
 
 pub use handles::{
     A11yActionHandler, BoolHandler, DragHandler, EditLens, KeyHandler, LayoutHandler,

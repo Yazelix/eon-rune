@@ -60,5 +60,8 @@ pub(in crate::window) fn forced_miss() -> bool {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "loop_frame_tests.rs"]
 mod tests;
+}

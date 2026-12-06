@@ -401,5 +401,8 @@ fn decode_b64_digit(b: u8) -> Option<u8> {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 #[path = "dev_state_tests.rs"]
 mod tests;
+}

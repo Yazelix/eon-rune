@@ -100,6 +100,8 @@ impl Win {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::should_skip_macos_help_sync;
 
@@ -115,4 +117,5 @@ mod tests {
         assert!(should_skip_macos_help_sync(false, false, false, true, false));
         assert!(should_skip_macos_help_sync(false, false, false, false, true));
     }
+}
 }

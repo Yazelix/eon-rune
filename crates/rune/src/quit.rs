@@ -642,6 +642,9 @@ impl Drop for Handling {
     }
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "quit/tests.rs"]
 mod tests;
+}

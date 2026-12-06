@@ -226,5 +226,8 @@ pub(crate) fn wait_for_fence_value(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "resize_sync_tests.rs"]
 mod tests;
+}

@@ -393,38 +393,71 @@ fn count_ancestor_walks<R>(f: impl FnOnce() -> R) -> (R, usize) {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod disabled_request_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod keyboard_only_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod no_rescue_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod ring_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 mod tab_always_tests;
+}
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 mod type_select_tests;
+}
+#[cfg(test)]
+test_group! { selection =>
 #[cfg(test)]
 #[path = "../focus_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "../focus_key_tests.rs"]
 mod key_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "../focus_change_tests.rs"]
 mod change_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "../focus_tab_view_tests.rs"]
 mod tab_view_tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "../focus_tracked_tests.rs"]
 mod tracked_tests;
+}
