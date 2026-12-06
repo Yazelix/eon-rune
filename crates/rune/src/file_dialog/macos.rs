@@ -340,5 +340,8 @@ pub(super) mod live {
 pub(super) use live::{show, show_files, show_outcome};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "macos_tests.rs"]
 mod tests;
+}

@@ -148,6 +148,8 @@ pub(crate) use super::heap_trim::{
 };
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use std::time::Duration;
 
@@ -304,4 +306,5 @@ mod tests {
         assert_eq!(state, Rest::Idle);
         assert_eq!(state.deadline(), None);
     }
+}
 }

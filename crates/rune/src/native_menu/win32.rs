@@ -670,5 +670,8 @@ mod imp {
 pub(crate) use imp::{Native, OwnedMenu, wide};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "win32_tests.rs"]
 mod tests;
+}

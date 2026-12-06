@@ -248,5 +248,8 @@ fn icon(c: Cursor) -> CursorIcon {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "os_tests.rs"]
 mod tests;
+}

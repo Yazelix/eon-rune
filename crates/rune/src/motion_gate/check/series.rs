@@ -250,6 +250,8 @@ pub(crate) fn transient_flap_count(
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -340,4 +342,5 @@ mod tests {
         xs.extend([0.0; 4]);
         assert!(run(&xs).is_empty(), "{:?}", run(&xs));
     }
+}
 }

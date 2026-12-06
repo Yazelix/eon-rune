@@ -254,5 +254,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "claims_drag_axis_tests.rs"]
 mod tests;
+}

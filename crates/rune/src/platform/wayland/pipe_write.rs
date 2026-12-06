@@ -296,5 +296,8 @@ pub(crate) mod unix {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "pipe_write_tests.rs"]
 mod tests;
+}

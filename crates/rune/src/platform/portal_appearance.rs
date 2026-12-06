@@ -788,5 +788,8 @@ mod dbus {
 pub(crate) use dbus::{begin, begin_for_desktop_setting, caret_blink, dark, double_click_interval, follow, increased_contrast, last, reduced_motion, text_scale};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "portal_appearance_tests.rs"]
 mod tests;
+}

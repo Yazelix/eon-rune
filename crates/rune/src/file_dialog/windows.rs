@@ -36,8 +36,11 @@ use super::{
 use super::{FileDialogFilesResult, FileDialogResult};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "windows_tests.rs"]
 mod tests;
+}
 
 /// Computes the `FILEOPENDIALOGOPTIONS` mask for `kind`, `multiple`, and `options` on top of the
 /// dialog's default `base` flags returned by `IFileDialog::GetOptions`.

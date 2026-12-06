@@ -467,5 +467,8 @@ impl OverlayCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "../draw_tests.rs"]
 mod tests;
+}

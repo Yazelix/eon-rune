@@ -268,6 +268,9 @@ pub(super) fn report_run_summary(
     loop_checked
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "capture_tests.rs"]
 mod tests;
+}

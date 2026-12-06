@@ -514,6 +514,8 @@ impl<S: 'static> Runtime<S> {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "headless_on_ready_tests.rs"]
 mod on_ready_tests;
 #[cfg(test)]
@@ -522,3 +524,4 @@ mod quit_cleanup_tests;
 #[cfg(test)]
 #[path = "headless_lifecycle_tests.rs"]
 mod tests;
+}

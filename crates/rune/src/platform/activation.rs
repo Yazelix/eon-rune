@@ -795,5 +795,8 @@ impl Drop for Activator {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "activation_tests.rs"]
 mod tests;
+}

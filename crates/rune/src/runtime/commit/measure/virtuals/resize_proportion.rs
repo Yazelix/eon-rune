@@ -551,5 +551,8 @@ fn target_in_viewport(
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "resize_proportion_tests.rs"]
 mod tests;
+}

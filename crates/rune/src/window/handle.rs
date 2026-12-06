@@ -809,5 +809,8 @@ pub(crate) use frame::sanitize_scale;
 pub(crate) use frame::top_down_to_appkit_rect;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "handle_tests.rs"]
 mod tests;
+}

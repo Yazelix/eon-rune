@@ -452,5 +452,8 @@ impl super::super::RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 #[path = "blink_tests.rs"]
 mod tests;
+}

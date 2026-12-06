@@ -1,10 +1,13 @@
 //! `prewarm_gpu` ordering and macOS Metal prewarm tests.
 
+#[cfg(test)]
+test_group! { paint =>
 #[test]
 fn prewarm_gpu_on_chooses_before_it_starts() {
     let log = std::cell::RefCell::new(Vec::new());
     super::device::choose_then_start(crate::GpuBackend::Metal, |b| log.borrow_mut().push(format!("choose {b:?}")), || log.borrow_mut().push("start".into()));
     assert_eq!(*log.borrow(), ["choose Metal", "start"]);
+}
 }
 
 static PREWARM_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -35,6 +38,8 @@ pub(crate) fn lock_prewarm_for_test() -> PrewarmTestGuard {
     PrewarmTestGuard { _guard: guard }
 }
 
+#[cfg(test)]
+test_group! { paint =>
 #[test]
 fn shutdown_gpu_drains_cleanly_when_idle() {
     let _prewarm = lock_prewarm_for_test();
@@ -42,8 +47,11 @@ fn shutdown_gpu_drains_cleanly_when_idle() {
     #[cfg(not(target_arch = "wasm32"))]
     super::device::reopen_prewarm();
 }
+}
 
 /// `prewarm_gpu` and how a window picks it up, on a bare Metal layer (no window server needed).
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod macos {
@@ -277,4 +285,5 @@ mod macos {
         prepared.forget(true);
         assert_eq!(got.recv_timeout(wait), Err(mpsc::RecvTimeoutError::Disconnected));
     }
+}
 }

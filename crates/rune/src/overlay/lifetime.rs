@@ -623,9 +623,15 @@ impl OverlayCore {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "lifetime_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "fit_tests.rs"]
 mod fit_tests;
+}

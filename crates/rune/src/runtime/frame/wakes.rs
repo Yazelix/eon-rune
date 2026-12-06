@@ -285,5 +285,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 #[path = "wakes_tests.rs"]
 mod tests;
+}

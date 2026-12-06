@@ -874,9 +874,14 @@ unsafe fn receive(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "drop_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod promise_receiver_tests {
     use super::*;
@@ -979,4 +984,5 @@ mod promise_receiver_tests {
     crate::testing::register_main_thread_tests! {
         receivers_dropped_off_main_deallocate_on_main_thread => receivers_dropped_off_main_deallocate_on_main_thread_on_main,
     }
+}
 }

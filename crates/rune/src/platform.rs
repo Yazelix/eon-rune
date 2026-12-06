@@ -28,8 +28,11 @@ pub(crate) mod idle_inhibit;
 pub(crate) mod ime;
 #[cfg(target_os = "ios")]
 pub mod ios;
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_os = "ios")))]
 pub(crate) mod ios;
+}
 pub(crate) mod languages;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 pub(crate) mod layer_shell;
@@ -39,9 +42,12 @@ pub(crate) mod layer_shell_machine;
 pub(crate) mod linux_color_scheme;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_os = "macos")))]
 #[path = "platform/macos/launch_policy.rs"]
 pub(crate) mod macos_launch_policy;
+}
 #[cfg(target_vendor = "apple")]
 pub(crate) use rune_core::main_queue;
 #[cfg(any(test, all(target_os = "linux", feature = "dbus")))]

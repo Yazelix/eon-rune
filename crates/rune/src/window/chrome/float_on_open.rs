@@ -30,8 +30,11 @@ use crate::machine::Effects;
 use crate::windows::WindowOptions;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "float_on_open_tests.rs"]
 mod tests;
+}
 
 /// Lifecycle of the fixed size limits held by `App::float_on_open` for one native window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

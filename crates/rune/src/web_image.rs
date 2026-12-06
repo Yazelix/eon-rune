@@ -228,6 +228,9 @@ pub(crate) fn to_json(draws: &[WebImageDraw]) -> String {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "web_image_tests.rs"]
 mod tests;
+}
 

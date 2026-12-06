@@ -734,6 +734,8 @@ pub(crate) fn step(state: &mut State, atoms: &XdndAtoms, event: Event) -> Vec<Ef
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod helper_tests {
     use super::*;
 
@@ -887,4 +889,5 @@ mod helper_tests {
         );
         assert!(state.is_idle());
     }
+}
 }

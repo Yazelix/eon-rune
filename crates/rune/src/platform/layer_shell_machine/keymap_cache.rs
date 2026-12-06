@@ -53,5 +53,8 @@ impl<T: Clone> KeymapCache<T> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "keymap_cache_tests.rs"]
 mod tests;
+}

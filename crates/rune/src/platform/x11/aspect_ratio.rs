@@ -93,5 +93,8 @@ mod native {
 pub(crate) use native::set_aspect_ratio;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "aspect_ratio_tests.rs"]
 mod tests;
+}

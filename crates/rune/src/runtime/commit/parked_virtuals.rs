@@ -132,5 +132,8 @@ impl RecentVirtuals {
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "parked_virtuals_tests.rs"]
 mod tests;
+}

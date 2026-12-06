@@ -268,6 +268,8 @@ pub(crate) fn follow_system_dark(window: &Arc<winit::window::Window>) {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use objc2::rc::Allocated;
@@ -404,4 +406,5 @@ mod tests {
         assert!(!cache.get_or_init(|| unreachable!()));
         assert_eq!(redraws.load(Ordering::SeqCst), 2);
     }
+}
 }

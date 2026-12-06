@@ -780,17 +780,29 @@ pub(crate) fn count_span_box_queries<R>(f: impl FnOnce() -> R) -> (R, usize) {
 }
 
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 #[path = "links_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { selection =>
 #[cfg(test)]
 #[path = "pill_hit_tests.rs"]
 mod pill_hit_tests;
+}
 
+#[cfg(test)]
+test_group! { selection =>
 #[cfg(test)]
 #[path = "link_rect_tests.rs"]
 mod link_rect_tests;
+}
 
+#[cfg(test)]
+test_group! { selection =>
 #[cfg(test)]
 #[path = "link_hover_tests.rs"]
 mod link_hover_tests;
+}

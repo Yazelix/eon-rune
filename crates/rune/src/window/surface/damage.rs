@@ -946,8 +946,14 @@ fn checked_bounds(i: &Instance, size: (u32, u32)) -> Option<Option<[u32; 4]>> {
 fn area_u64(r: [u32; 4]) -> u64 { u64::from(r[2] - r[0]) * u64::from(r[3] - r[1]) }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "damage_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "damage_fast_bail_tests.rs"]
 mod fast_bail_tests;
+}

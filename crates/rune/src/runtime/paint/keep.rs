@@ -875,14 +875,26 @@ fn twin<T>(now: &mut Vec<T>, was: &Vec<T>) {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "keep_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "keep_modal_tests.rs"]
 mod modal_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "keep_pixels_tests.rs"]
 mod pixels_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "keep_rebuilt_tests.rs"]
 mod rebuilt_tests;
+}

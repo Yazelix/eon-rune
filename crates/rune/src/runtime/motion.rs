@@ -22,4 +22,7 @@ pub(super) mod tracks;
 pub(super) mod unseen_presence;
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 mod tabular_live_text_tests;
+}

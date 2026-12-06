@@ -207,5 +207,8 @@ pub(crate) fn open_xdg(url: &str, activation_token: Option<&str>) -> Result<(), 
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "wayland_tests.rs"]
 mod tests;
+}

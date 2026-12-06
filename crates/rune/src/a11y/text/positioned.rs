@@ -274,5 +274,8 @@ pub(super) fn positioned_lines(pt: &PositionedText, tf: PositionedTransform) -> 
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "positioned_tests.rs"]
 mod tests;
+}

@@ -221,6 +221,8 @@ pub(crate) fn configure_then(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -236,4 +238,5 @@ mod tests {
         assert_eq!(generation_for_key(key), g);
         CONFIGURED.clear_poison();
     }
+}
 }

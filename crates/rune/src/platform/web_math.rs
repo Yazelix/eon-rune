@@ -609,13 +609,22 @@ pub(crate) fn step_resize_redraw(state: &mut ResizeRedraw, event: ResizeRedrawEv
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "web_math_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "web_startup_tests.rs"]
 mod startup_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "web_math/frame_host_tests.rs"]
 mod frame_host_tests;
+}

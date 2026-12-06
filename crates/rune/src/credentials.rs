@@ -59,7 +59,10 @@ mod apple;
 #[cfg(any(test, all(target_os = "linux", feature = "dbus")))]
 mod secret_service;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}
 #[cfg(target_os = "windows")]
 mod windows;
 

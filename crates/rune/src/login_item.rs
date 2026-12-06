@@ -52,7 +52,10 @@ mod linux;
 #[cfg(any(test, target_os = "macos"))]
 mod macos;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}
 #[cfg(any(test, target_os = "windows"))]
 mod windows;
 

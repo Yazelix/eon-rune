@@ -261,5 +261,8 @@ fn edge_geometry(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "placement_tests.rs"]
 mod tests;
+}

@@ -262,5 +262,8 @@ pub(crate) fn send(event: RequestEvent) -> Effects<RequestEffect> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "request_tests.rs"]
 mod tests;
+}

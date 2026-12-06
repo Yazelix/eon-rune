@@ -231,6 +231,8 @@ impl GridRow {
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -264,4 +266,5 @@ mod tests {
         assert_eq!(GridRow::char_at(&places, 8), 8);
         assert_eq!(GridRow::char_at(&places, 10), 9);
     }
+}
 }

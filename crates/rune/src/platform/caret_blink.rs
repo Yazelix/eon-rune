@@ -378,5 +378,8 @@ impl PortalCaretBlink {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "caret_blink_tests.rs"]
 mod tests;
+}

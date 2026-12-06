@@ -370,5 +370,8 @@ fn deliver_ready(t: &mut Tracker) {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 #[path = "presented_tests.rs"]
 mod tests;
+}

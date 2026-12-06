@@ -27,7 +27,10 @@ use crate::runtime::Waker;
 pub(crate) mod filter;
 mod handle;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod handle_tests;
+}
 pub use handle::{FileHandle, FileHandleProvider};
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn claim_web_picked_file(id: u32) -> bool {
@@ -753,8 +756,13 @@ fn show_over(kind: FileDialogKind, multiple: bool, options: FileDialogOptions, w
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[test]
 fn scripted_file_dialogs_tolerate_poisoned_responses_mutex() {
@@ -819,4 +827,5 @@ fn scripted_file_dialogs_tolerate_poisoned_responses_mutex() {
     })).is_err());
     assert!(m3.is_poisoned());
     assert!(poll_ready(pick.pick_file(FileDialogOptions::default())).unwrap().is_some());
+}
 }

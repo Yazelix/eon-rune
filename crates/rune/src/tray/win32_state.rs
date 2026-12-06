@@ -275,5 +275,8 @@ impl MenuPhase {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "win32_state_tests.rs"]
 mod tests;
+}

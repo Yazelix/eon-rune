@@ -8,8 +8,11 @@ use bytemuck::{Pod, Zeroable};
 use crate::el::ShaderSpec;
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "element_shader_tests.rs"]
 mod tests;
+}
 
 /// Sentinel placed in `Instance::params[3]` on a `Kind::Layer` marker that carries a custom
 /// element shader (distinct from `0.0` plain layers and `1.0` `El::cache` layers).

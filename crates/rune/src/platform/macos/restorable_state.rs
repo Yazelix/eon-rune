@@ -16,8 +16,11 @@ use objc2_foundation::{
 };
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "restorable_state_tests.rs"]
 mod tests;
+}
 
 /// Returns whether `object` is safe to encode in a secure keyed archive for window restoration.
 ///

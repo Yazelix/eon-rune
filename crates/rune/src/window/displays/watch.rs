@@ -345,5 +345,8 @@ impl DisplayWatch {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "watch_tests.rs"]
 mod tests;
+}

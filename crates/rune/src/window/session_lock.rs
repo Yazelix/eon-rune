@@ -260,5 +260,8 @@ impl SessionLockController {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "session_lock_tests.rs"]
 mod tests;
+}

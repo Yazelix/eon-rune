@@ -781,5 +781,8 @@ pub(crate) fn step_gesture(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "outside_tests.rs"]
 mod tests;
+}

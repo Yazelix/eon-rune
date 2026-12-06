@@ -156,5 +156,8 @@ mod native {
 pub(crate) use native::apply;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "transient_tests.rs"]
 mod tests;
+}

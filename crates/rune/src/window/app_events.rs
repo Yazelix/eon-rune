@@ -744,17 +744,29 @@ impl Windows {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "app_events_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "quit_request_tests.rs"]
 mod quit_request_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "quit_cleanup_tests.rs"]
 mod quit_cleanup_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "wayland_teardown_tests.rs"]
 mod wayland_teardown_tests;
+}

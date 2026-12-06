@@ -230,5 +230,8 @@ fn matching_virtual_row_index(v: &crate::el::virtual_list::VirtualList, rest: &s
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "drag_tests.rs"]
 mod tests;
+}

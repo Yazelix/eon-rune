@@ -19,10 +19,22 @@ pub(crate) mod touch_ui;
 pub(super) mod visibility;
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 mod caret_style_tests;
+}
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 mod conceal_tests;
+}
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 mod replace_tests;
+}
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 mod selection_extend_tests;
+}

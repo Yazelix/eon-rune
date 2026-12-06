@@ -202,6 +202,8 @@ impl Drop for NativeHelp {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::{diff, matches_in_order, snap, snap_zoomed};
 
@@ -247,4 +249,5 @@ mod tests {
         assert!(!matches_in_order(snapped.iter().copied(), &raw, 1.0, 2.0));
         assert!(!matches_in_order([([15.0, 6.0, 45.0, 36.0], "Paste")].into_iter(), &raw, 1.5, 2.0));
     }
+}
 }

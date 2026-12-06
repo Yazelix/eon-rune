@@ -502,5 +502,8 @@ pub(crate) fn shutdown() {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "wire_tests.rs"]
 mod tests;
+}

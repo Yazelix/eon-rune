@@ -468,9 +468,14 @@ fn start_unregisters<H, R, U>(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "wayland_session_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod helper_tests {
     use super::*;
@@ -555,4 +560,5 @@ mod helper_tests {
             ]
         );
     }
+}
 }

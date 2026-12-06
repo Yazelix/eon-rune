@@ -396,5 +396,8 @@ pub(crate) fn resolve_effect_bits(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "session_tests.rs"]
 mod tests;
+}

@@ -6,8 +6,11 @@
 use std::sync::Mutex;
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "drift_tests.rs"]
 mod tests;
+}
 
 /// What the GPU's frame changed: pixels compared, pixels with any channel different, pixels with
 /// a channel more than 2 apart, and the largest channel difference.

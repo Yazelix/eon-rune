@@ -681,5 +681,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "dependency_tests.rs"]
 mod dependency_tests;
+}

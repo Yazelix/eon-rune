@@ -701,5 +701,8 @@ impl GpuCaptureBatch {
 }
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 #[path = "capture_tests.rs"]
 mod tests;
+}

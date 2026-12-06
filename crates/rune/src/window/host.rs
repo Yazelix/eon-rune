@@ -35,11 +35,17 @@ pub(in crate::window) mod stepping;
 pub(in crate::window) mod window_script;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "host/frame_move_tests.rs"]
 mod frame_move_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "host/park_gpu_tests.rs"]
 mod park_gpu_tests;
+}
 
 pub(in crate::window) use app::{CompositorFrame, WindowApp};
 use init::{HostInit, HostWaker};

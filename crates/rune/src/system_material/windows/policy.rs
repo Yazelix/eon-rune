@@ -366,5 +366,8 @@ pub(crate) use imp::{
 };
 
 #[cfg(test)]
+test_group! { core =>
+#[cfg(test)]
 #[path = "policy_tests.rs"]
 mod tests;
+}

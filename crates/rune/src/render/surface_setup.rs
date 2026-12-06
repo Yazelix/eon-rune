@@ -683,6 +683,9 @@ impl Gpu {
     }
 }
 
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "surface_setup_tests.rs"]
 mod tests;
+}

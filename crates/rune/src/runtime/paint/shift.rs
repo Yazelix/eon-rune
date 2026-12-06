@@ -766,14 +766,26 @@ pub(super) fn check_shifted(rt: &mut RuntimeCore, r: usize, o: usize, plan: Shif
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "shift_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "shift_reach_tests.rs"]
 mod reach_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "shift_shadow_tests.rs"]
 mod shadow_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "shift_unsnapped_tests.rs"]
 mod unsnapped_tests;
+}

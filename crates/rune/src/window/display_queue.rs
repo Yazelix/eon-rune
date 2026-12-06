@@ -346,6 +346,9 @@ pub(crate) fn reset_closed() {
     });
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "display_queue_tests.rs"]
 mod tests;
+}

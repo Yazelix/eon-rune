@@ -346,9 +346,12 @@ pub(super) fn macos_native_blocking(presumed_shown: bool, materials_require_sync
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "draw_tests.rs"]
 mod tests;
 
 #[cfg(test)]
 #[path = "draw/material_gate_tests.rs"]
 mod material_gate_tests;
+}

@@ -577,5 +577,8 @@ pub(super) fn commit_kept_single(
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "keeps_tests.rs"]
 mod tests;
+}

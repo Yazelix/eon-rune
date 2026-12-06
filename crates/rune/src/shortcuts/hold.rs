@@ -104,5 +104,8 @@ fn first_emitted(effects: Effects<HoldEffect>) -> Option<ShortcutPhase> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "hold_tests.rs"]
 mod tests;
+}

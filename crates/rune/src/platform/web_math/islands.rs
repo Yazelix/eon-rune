@@ -377,5 +377,8 @@ impl IslandRegistry {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "islands_tests.rs"]
 mod tests;
+}

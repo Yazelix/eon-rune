@@ -9,8 +9,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "pool_tests.rs"]
 mod tests;
+}
 
 /// A job: run by every thread of the pool and by the caller.
 type Job = dyn Fn() + Sync;

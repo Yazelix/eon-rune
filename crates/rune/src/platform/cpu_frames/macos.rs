@@ -392,5 +392,8 @@ mod core_animation {
 pub(crate) use core_animation::Frames;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "macos_tests.rs"]
 mod tests;
+}

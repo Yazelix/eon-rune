@@ -719,4 +719,7 @@ pub(super) fn macos_screen_rect_to_physical(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}

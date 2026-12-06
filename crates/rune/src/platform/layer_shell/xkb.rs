@@ -539,5 +539,8 @@ pub(crate) mod compose {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "xkb_tests.rs"]
 mod tests;
+}

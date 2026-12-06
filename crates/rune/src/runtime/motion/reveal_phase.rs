@@ -271,6 +271,8 @@ fn ease_out(x: f32) -> f32 {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 mod unit_tests {
     use super::*;
 
@@ -316,4 +318,5 @@ mod unit_tests {
         let fade = phase.fade().expect("the new word fades");
         assert_eq!(fade.alpha(0, 0.2), 1.0, "the dropped words keep their full alpha");
     }
+}
 }

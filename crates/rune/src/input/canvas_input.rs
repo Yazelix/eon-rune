@@ -480,5 +480,8 @@ impl Tx {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "canvas_input_tests.rs"]
 mod tests;
+}

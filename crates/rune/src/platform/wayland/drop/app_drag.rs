@@ -653,5 +653,8 @@ impl AppDragStepMap {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "app_drag_tests.rs"]
 mod tests;
+}

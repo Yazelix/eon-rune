@@ -119,5 +119,8 @@ pub(crate) const fn sync_data_device(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "dnd_tests.rs"]
 mod tests;
+}

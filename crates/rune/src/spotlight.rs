@@ -506,4 +506,7 @@ fn validate_domain(domain: &str) -> Result<String, SpotlightError> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}

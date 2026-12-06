@@ -768,20 +768,38 @@ fn wait_realtime_tick(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "headless/await_key_tests.rs"]
 mod await_key_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "headless/realtime_tests.rs"]
 mod realtime_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "headless/open_window_tests.rs"]
 mod open_window_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "headless/shared_window_tests.rs"]
 mod shared_window_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "headless/shared_window_local_tests.rs"]
 mod shared_window_local_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "headless/scene_window_tests.rs"]
 mod scene_window_tests;
+}

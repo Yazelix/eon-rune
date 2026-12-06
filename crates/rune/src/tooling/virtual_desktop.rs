@@ -17,10 +17,16 @@ use crate::tooling::{Args, Ev, Kind, Pos, Shot, StartError, Timeline, Trace};
 mod composite;
 pub(crate) mod displays;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod fit_anchor_tests;
+}
 mod shared;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}
 mod window;
 
 use composite::{Composite, DOWN, KEY_SHADOW, SHADOW, Slot, Uniform, pixels};

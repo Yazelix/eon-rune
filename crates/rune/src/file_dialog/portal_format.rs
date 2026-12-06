@@ -95,6 +95,8 @@ pub(super) fn uri_path(uri: &str) -> Result<PathBuf, FileDialogError> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     fn uris(list: &[&str]) -> Vec<String> { list.iter().map(|s| (*s).into()).collect() }
@@ -165,4 +167,5 @@ mod tests {
         assert_eq!(parent_window(0, Some("")), "");
         assert_eq!(parent_window(0x3a0000f, Some("7f2d3a1e-9b")), "x11:3a0000f", "a focused X11 window stays the parent");
     }
+}
 }

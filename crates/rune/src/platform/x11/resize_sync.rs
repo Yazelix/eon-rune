@@ -162,5 +162,8 @@ pub(crate) fn ack_after_present(window: &winit::window::Window) -> bool {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "resize_sync_tests.rs"]
 mod tests;
+}

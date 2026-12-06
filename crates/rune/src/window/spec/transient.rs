@@ -248,5 +248,8 @@ impl<S: 'static> crate::App<S> {
     }
 }
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "transient_tests.rs"]
 mod tests;
+}

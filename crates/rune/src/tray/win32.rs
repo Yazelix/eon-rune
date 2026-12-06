@@ -729,5 +729,8 @@ impl Drop for Native {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "win32_tests.rs"]
 mod tests;
+}

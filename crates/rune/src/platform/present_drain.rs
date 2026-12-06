@@ -424,5 +424,8 @@ impl PresentDrain {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "present_drain_tests.rs"]
 mod tests;
+}

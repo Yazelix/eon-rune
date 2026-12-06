@@ -672,5 +672,8 @@ mod live {
 pub(in crate::window) use live::{OpenStage, SurfaceMode, opens_on_cpu, skip_prewarm};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "macos_tests.rs"]
 mod tests;
+}

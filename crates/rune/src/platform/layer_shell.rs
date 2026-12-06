@@ -642,53 +642,92 @@ fn wayland_anchor(anchor: placement_machine::LayerAnchor) -> Anchor {
 
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "layer_shell/bar_dock_tests.rs"]
 mod bar_dock_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/configure_tests.rs"]
 mod configure_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/dnd_tests.rs"]
 mod dnd_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/idle_inhibit_tests.rs"]
 mod idle_inhibit_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/keys_tests.rs"]
 mod keys_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/output_tests.rs"]
 mod output_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/outside_tests.rs"]
 mod outside_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/scale_tests.rs"]
 mod scale_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/shortcuts_inhibit_tests.rs"]
 mod shortcuts_inhibit_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/pinch_tests.rs"]
 mod pinch_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/touch_tests.rs"]
 mod touch_tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "layer_shell/watch_tests.rs"]
 mod watch_tests;
+}

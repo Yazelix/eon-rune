@@ -81,5 +81,8 @@ pub(super) fn classify_watcher_owner_change(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "sni_state_tests.rs"]
 mod tests;
+}

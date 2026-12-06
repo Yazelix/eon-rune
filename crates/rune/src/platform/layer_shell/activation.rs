@@ -223,5 +223,8 @@ impl Drop for PendingActivationToken {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "activation_tests.rs"]
 mod tests;
+}

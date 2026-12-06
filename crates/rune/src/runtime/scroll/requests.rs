@@ -444,5 +444,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "requests_tests.rs"]
 mod tests;
+}

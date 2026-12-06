@@ -274,6 +274,8 @@ impl Drop for Native {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ShortcutModifier;
@@ -322,4 +324,5 @@ mod tests {
             ]
         );
     }
+}
 }

@@ -481,9 +481,15 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "bottom_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { motion =>
 #[cfg(test)]
 #[path = "tail_gap_tests.rs"]
 mod tail_gap_tests;
+}

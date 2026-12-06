@@ -18,5 +18,8 @@ pub(crate) mod wire;
 pub(crate) use wire::{SurfacePresentation, shutdown};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "presentation/tests.rs"]
 mod tests;
+}

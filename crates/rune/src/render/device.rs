@@ -724,11 +724,20 @@ fn report_gpu_allocations(device: wgpu::Device) {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "device_tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "device_limits_tests.rs"]
 mod limits_tests;
+}
+#[cfg(test)]
+test_group! { paint =>
 #[cfg(test)]
 #[path = "device_power_tests.rs"]
 mod power_tests;
+}

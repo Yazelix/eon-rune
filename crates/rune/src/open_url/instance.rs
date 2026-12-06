@@ -517,10 +517,16 @@ mod linux;
 mod dbus;
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, target_os = "linux"))]
 mod handoff_tests;
+}
 
 #[cfg(target_os = "linux")]
 mod file_uri;

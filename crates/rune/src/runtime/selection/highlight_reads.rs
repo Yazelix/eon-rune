@@ -624,5 +624,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 #[path = "highlight_reads_tests.rs"]
 mod tests;
+}

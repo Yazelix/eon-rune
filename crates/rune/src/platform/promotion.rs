@@ -424,5 +424,8 @@ mod native {
 pub(crate) use native::{PromotionHint, screen_max_refresh_hz};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "promotion_tests.rs"]
 mod tests;
+}

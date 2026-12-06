@@ -636,8 +636,14 @@ pub(in crate::runtime) struct Window {
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { layout =>
 #[cfg(test)]
 #[path = "region_virtual_rows_tests.rs"]
 mod region_virtual_rows_tests;
+}

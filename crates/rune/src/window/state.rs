@@ -38,11 +38,20 @@ pub(crate) use sight::Sight;
 pub(in crate::window) use wake::{WakeFacts, WakeWork};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "state/covered_tests.rs"]
 mod covered_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "state/heap_trim_tests.rs"]
 mod heap_trim_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "state/wake_tests.rs"]
 mod wake_tests;
+}

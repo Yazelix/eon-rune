@@ -17,11 +17,20 @@ pub(crate) mod wire;
 pub(crate) use wire::{SurfaceBlur, shutdown};
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "backdrop/tests.rs"]
 mod tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 #[path = "backdrop/material_tests.rs"]
 mod material_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 #[path = "backdrop/wire_tests.rs"]
 mod wire_tests;
+}

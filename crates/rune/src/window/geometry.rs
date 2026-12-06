@@ -323,5 +323,8 @@ impl Host {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "geometry_tests.rs"]
 mod tests;
+}

@@ -493,6 +493,8 @@ fn target_time(now: Instant, host_now: u64, host_target: u64, frequency: f64) ->
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use std::sync::Arc;
     use super::*;
@@ -602,4 +604,5 @@ mod tests {
         let _ = pacing(None, true);
         LAST_FAILURE.clear_poison();
     }
+}
 }

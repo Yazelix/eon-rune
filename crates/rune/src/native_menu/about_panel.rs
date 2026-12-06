@@ -289,5 +289,8 @@ mod macos {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "about_panel_tests.rs"]
 mod tests;
+}

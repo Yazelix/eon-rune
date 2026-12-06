@@ -784,9 +784,15 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { input =>
+#[cfg(test)]
 #[path = "pointer_lock_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { input =>
 #[cfg(test)]
 #[path = "pointer_mode_tests.rs"]
 mod mode_tests;
+}

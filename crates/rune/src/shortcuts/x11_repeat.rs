@@ -120,6 +120,8 @@ fn forget(mut keys: Vec<u8>, released: u8) -> Vec<u8> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::{Effect, Event, Held, step};
 
@@ -176,4 +178,5 @@ mod tests {
         assert_eq!(run(&mut r, Event::Press { code: 38, time: 400 }), vec![Effect::Press(38)]);
         assert_eq!(run(&mut r, Event::Press { code: 65, time: 410 }), vec![Effect::Press(65)]);
     }
+}
 }

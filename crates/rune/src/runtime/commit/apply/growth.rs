@@ -378,6 +378,8 @@ fn rides_from_end(g: &GrowTrack) -> bool {
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::growth::{FoldGlide, GrowTrack};
@@ -461,4 +463,5 @@ mod tests {
             assert!(order_seen.is_empty(), "scratch set cleared after merge");
         }
     }
+}
 }

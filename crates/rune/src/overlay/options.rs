@@ -461,5 +461,8 @@ pub(crate) fn scale_under(frame: [f64; 4], displays: &[([f64; 4], f64)]) -> Opti
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "options_tests.rs"]
 mod tests;
+}

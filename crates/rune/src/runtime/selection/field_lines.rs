@@ -353,9 +353,15 @@ impl RuntimeCore {
     }
 }
 #[cfg(test)]
+test_group! { selection =>
+#[cfg(test)]
 #[path = "field_lines_tests.rs"]
 mod tests;
+}
 
+#[cfg(test)]
+test_group! { selection =>
 #[cfg(test)]
 #[path = "input_visual_line_tests.rs"]
 mod input_visual_line_tests;
+}

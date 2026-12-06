@@ -427,5 +427,8 @@ pub(crate) fn declare_utf8(html: &str) -> Cow<'_, str> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "html_tests.rs"]
 mod tests;
+}

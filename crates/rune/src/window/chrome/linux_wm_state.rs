@@ -125,5 +125,8 @@ pub(crate) fn read_wayland(window: &winit::window::Window) -> WindowManagerState
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "linux_wm_state_tests.rs"]
 mod tests;
+}

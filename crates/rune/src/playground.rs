@@ -486,4 +486,7 @@ pub(crate) fn manifest<S: 'static>(playground: Playground<S>, spec: &crate::AppS
 }
 
 #[cfg(test)]
+test_group! { app =>
+#[cfg(test)]
 mod tests;
+}

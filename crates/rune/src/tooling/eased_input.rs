@@ -60,6 +60,8 @@ pub(crate) fn step_resize(rt: &mut RuntimeCore, from: &mut (f32, f32), (dw, dh):
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
@@ -121,4 +123,5 @@ mod tests {
         }
         println!("a {gesture} with a {dur} s dur pushed {} events", out.len());
     }
+}
 }

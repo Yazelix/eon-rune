@@ -10,5 +10,8 @@ pub(crate) fn file_path(uri: &str) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "file_uri_tests.rs"]
 mod tests;
+}

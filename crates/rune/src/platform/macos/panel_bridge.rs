@@ -327,6 +327,8 @@ impl Drop for Bridge {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use objc2::{class, runtime::ClassBuilder};
@@ -511,4 +513,5 @@ mod tests {
             assert_eq!(restored, from_super, "removed window falls back to super");
         }
     }
+}
 }

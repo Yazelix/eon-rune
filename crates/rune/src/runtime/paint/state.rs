@@ -926,5 +926,8 @@ impl PaintState {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "state_tests.rs"]
 mod tests;
+}

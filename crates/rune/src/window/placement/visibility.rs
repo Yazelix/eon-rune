@@ -262,5 +262,8 @@ pub(in crate::window) fn event_loop_display_areas(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "visibility_tests.rs"]
 mod tests;
+}

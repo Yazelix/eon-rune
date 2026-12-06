@@ -460,6 +460,8 @@ mod mac {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
@@ -675,4 +677,5 @@ mod tests {
         }
         assert_eq!(direct, worker);
     }
+}
 }

@@ -707,5 +707,8 @@ fn push_radial(
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "gradient_tests.rs"]
 mod tests;
+}

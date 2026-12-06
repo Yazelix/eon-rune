@@ -152,5 +152,8 @@ pub(super) fn object_path(id: &str) -> Option<String> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "dbus_tests.rs"]
 mod tests;
+}

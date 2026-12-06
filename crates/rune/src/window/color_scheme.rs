@@ -270,5 +270,8 @@ pub(crate) const fn resolve_theme_changed_dark(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "color_scheme_tests.rs"]
 mod tests;
+}

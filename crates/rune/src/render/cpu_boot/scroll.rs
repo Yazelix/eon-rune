@@ -258,5 +258,8 @@ fn flat_over(i: &Instance, r: [f32; 4]) -> bool {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "scroll_tests.rs"]
 mod tests;
+}

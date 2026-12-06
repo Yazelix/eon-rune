@@ -640,6 +640,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 mod tests {
     use crate::{Color, Cx, El, Env, Live, Runtime, col, el};
 
@@ -668,4 +670,5 @@ mod tests {
             assert!(rt.core().paint.order_above.is_empty(), "frame {k}: order_above stays cleared");
         }
     }
+}
 }

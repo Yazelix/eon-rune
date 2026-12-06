@@ -205,5 +205,8 @@ impl Win {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "pointer_lock_tests.rs"]
 mod tests;
+}

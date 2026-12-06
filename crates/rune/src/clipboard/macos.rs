@@ -341,6 +341,8 @@ pub(super) fn rtf_to_html(rtf: &[u8]) -> Option<String> {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::platform::macos::test_pasteboard;
@@ -486,4 +488,5 @@ mod tests {
         assert!(!tiff_dimensions_ok(&bomb));
         assert!(tiff_to_png(&bomb).is_none());
     }
+}
 }

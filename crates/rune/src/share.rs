@@ -432,4 +432,7 @@ pub(crate) fn show_in_window(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests;
+}

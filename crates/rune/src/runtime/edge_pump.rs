@@ -554,5 +554,8 @@ impl<K: Copy> Step<K> {
 }
 
 #[cfg(test)]
+test_group! { motion =>
+#[cfg(test)]
 #[path = "edge_pump/tests.rs"]
 mod tests;
+}

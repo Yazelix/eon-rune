@@ -774,6 +774,9 @@ impl super::OverlayCore {
     }
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "sizing_tests.rs"]
 mod tests;
+}

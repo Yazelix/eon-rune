@@ -22,21 +22,33 @@ use crate::Runtime;
 #[cfg(any(target_os = "android", test))]
 mod android;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod android_tests;
+}
 mod content;
 mod html;
 #[cfg(any(target_os = "ios", test))]
 mod ios;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod ios_tests;
+}
 mod memory;
 pub(crate) mod mime;
 mod offer;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod offer_tests;
+}
 mod secret;
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod secret_tests;
+}
 pub(crate) mod tx;
 pub(crate) mod uri_list;
 #[cfg(any(target_os = "windows", test))]
@@ -858,7 +870,13 @@ impl Core {
     }
 }
 
+#[cfg(test)]
+test_group! { native =>
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod keep_alive_tests;
+}
+#[cfg(test)]
+test_group! { native =>
 #[cfg(test)]
 mod tests;
+}

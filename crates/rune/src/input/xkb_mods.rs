@@ -215,6 +215,8 @@ pub(crate) fn resolve_keymap_masks(
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -573,4 +575,5 @@ mod tests {
         );
         assert_eq!(resolved_minimal, ResolvedModMasks::fallback());
     }
+}
 }

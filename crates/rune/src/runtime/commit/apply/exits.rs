@@ -598,5 +598,8 @@ pub(super) fn retire_removed_nodes(
 }
 
 #[cfg(test)]
+test_group! { layout =>
+#[cfg(test)]
 #[path = "exits_tests.rs"]
 mod tests;
+}

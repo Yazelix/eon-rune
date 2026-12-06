@@ -273,5 +273,8 @@ impl Clipboard {
 }
 
 #[cfg(test)]
+test_group! { native =>
+#[cfg(test)]
 #[path = "wayland_tests.rs"]
 mod tests;
+}

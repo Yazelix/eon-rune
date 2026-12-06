@@ -763,5 +763,8 @@ impl RuntimeCore {
 }
 
 #[cfg(test)]
+test_group! { paint =>
+#[cfg(test)]
 #[path = "subtree_tests.rs"]
 mod tests;
+}
