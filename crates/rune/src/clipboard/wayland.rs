@@ -14,7 +14,7 @@ use super::offer::{
     ClipboardOffer, MAX_FORMAT_BYTES, MIME_TEXT_UTF8, SelectionKind, assemble_offered_content,
     decode_primary_text,
 };
-use super::{Backend, ClipboardContent, ClipboardWrite};
+use super::{Backend, ClipboardContent, ClipboardWrite, plain};
 use crate::platform::wayland::drop::{ClipboardCmd, has_clipboard, send_clipboard};
 use crate::platform::wayland::pipe::unix::{
     DoneFlag, SignalOnDrop, StopSignal, THREAD_JOIN_BOUND, join_bounded,
@@ -206,6 +206,31 @@ impl Backend for DataControlBoard {
 
     fn read_primary_format(&mut self, mime: &str) -> Option<Vec<u8>> {
         self.read_kind(SelectionKind::Primary, mime)
+    }
+
+    fn bounded_text(&mut self, primary: bool, cap: usize) -> plain::Outcome {
+        use plain::Outcome;
+        if self.worker.is_none() {
+            // The window's device reads only the clipboard, and a failed read gives no reason.
+            if primary {
+                return Outcome::Unsupported;
+            }
+            let Some(types) = Self::ask(|reply| ClipboardCmd::Formats { reply }) else { return Outcome::HostFailure };
+            let Some(mime) = plain::text_mime(&types) else {
+                return if types.is_empty() { Outcome::Empty } else { Outcome::NonText };
+            };
+            let mime = mime.to_owned();
+            return match Self::ask(|reply| ClipboardCmd::Read { mime, max_bytes: cap, reply }) {
+                Some(Some(bytes)) => plain::decode(&bytes[..], cap),
+                _ => Outcome::HostFailure,
+            };
+        }
+        let kind = if primary { SelectionKind::Primary } else { SelectionKind::Clipboard };
+        let (reply, rx) = mpsc::channel();
+        if !self.send(Cmd::ReadText { kind, cap, reply }) {
+            return Outcome::HostFailure;
+        }
+        rx.recv_timeout(READ_TIMEOUT).unwrap_or(Outcome::HostFailure)
     }
 
     fn revision(&self) -> Option<u64> {

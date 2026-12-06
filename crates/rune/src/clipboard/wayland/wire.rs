@@ -29,6 +29,7 @@ use wayland_protocols_wlr::data_control::v1::client::{
 };
 
 use super::super::native::SelectionOwnership;
+use super::super::plain;
 use super::super::offer::{
     ClipboardOffer, MIME_PASSWORD_HINT, SelectionKind, match_mime, normalize_offered_types,
 };
@@ -599,6 +600,8 @@ pub(super) enum Cmd {
     WriteOffer { offer: ClipboardOffer, secret: bool, reply: mpsc::Sender<Result<(), String>> },
     AvailableFormats { reply: mpsc::Sender<Vec<String>> },
     ReadFormat { kind: SelectionKind, mime: String, max_bytes: usize, reply: mpsc::Sender<Option<Vec<u8>>> },
+    /// `clipboard::plain`'s read: the first plain-text type offered, at most `cap` bytes.
+    ReadText { kind: SelectionKind, cap: usize, reply: mpsc::Sender<plain::Outcome> },
     Clear { reply: mpsc::Sender<Result<(), String>> },
     Shutdown,
 }
@@ -666,6 +669,41 @@ fn read_offer_bytes(
     }
 }
 
+/// Like `read_offer_bytes` for the first plain-text type, telling an empty selection, one
+/// without text, an oversized one and a failed read apart.
+fn read_offer_text(queue: &mut EventQueue<WlState>, state: &mut WlState, kind: SelectionKind, cap: usize) -> plain::Outcome {
+    use plain::Outcome;
+    if kind == SelectionKind::Clipboard
+        && let Some(owned) = &state.owned
+    {
+        let types = owned.offer.format_names();
+        return match plain::text_mime(&types).and_then(|mime| owned.offer.resolve(mime)) {
+            Some(bytes) => plain::decode(&bytes[..], cap),
+            None if types.is_empty() => Outcome::Empty,
+            None => Outcome::NonText,
+        };
+    }
+    queue.roundtrip(state).ok();
+    let Some((read_fd, write_fd)) = make_pipe() else { return Outcome::HostFailure };
+    {
+        let Some((offer, mimes)) = state.current_offer(kind) else { return Outcome::Empty };
+        let Some(mime) = plain::text_mime(mimes) else {
+            return if mimes.is_empty() { Outcome::Empty } else { Outcome::NonText };
+        };
+        offer.receive(mime.to_owned(), write_fd.as_fd());
+    }
+    drop(write_fd);
+    if queue.flush().is_err() {
+        return Outcome::HostFailure;
+    }
+    let Some(cancel) = CancelToken::new() else { return Outcome::HostFailure };
+    match read_fd_bounded(read_fd, &cancel, cap, READ_TIMEOUT) {
+        Some(ReadOutcome::Bytes(bytes)) => plain::decode(&bytes[..], cap),
+        Some(ReadOutcome::TooLarge) => Outcome::TooLarge,
+        _ => Outcome::HostFailure,
+    }
+}
+
 #[allow(unsafe_code)]
 pub(super) fn run_loop(
     _conn: Connection,
@@ -704,6 +742,9 @@ pub(super) fn run_loop(
                 Cmd::ReadFormat { kind, mime, max_bytes, reply } => {
                     let bytes = read_offer_bytes(&mut queue, &mut state, kind, &mime, max_bytes);
                     reply.send(bytes).ok();
+                }
+                Cmd::ReadText { kind, cap, reply } => {
+                    reply.send(read_offer_text(&mut queue, &mut state, kind, cap)).ok();
                 }
                 Cmd::Clear { reply } => {
                     state.clear();

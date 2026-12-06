@@ -304,6 +304,14 @@ impl Backend for LinuxBoard {
             Self::Arboard(b) => b.primary_text(),
         }
     }
+    fn write_primary(&mut self, text: String) -> Result<(), String> { plain::write_primary(text) }
+    fn bounded_text(&mut self, primary: bool, cap: usize) -> plain::Outcome {
+        match self {
+            Self::Wayland(b) => b.bounded_text(primary, cap),
+            #[cfg(x11)]
+            _ => plain::Outcome::Unsupported,
+        }
+    }
     fn read_primary_format(&mut self, mime: &str) -> Option<Vec<u8>> {
         match self {
             Self::Wayland(b) => b.read_primary_format(mime),
@@ -382,7 +390,7 @@ fn build_global_slot() -> WorkerSlot {
 
 fn global_slot() -> &'static WorkerSlot { WORKER.get_or_init(build_global_slot) }
 
-fn send_request(request: Request) -> bool { global_slot().send(request) }
+pub(super) fn send_request(request: Request) -> bool { global_slot().send(request) }
 
 /// Sets the process-wide idle keep-alive for the shared native clipboard worker (`App::clipboard_keep_alive`).
 #[doc(hidden)]
@@ -411,6 +419,19 @@ pub(super) fn shutdown() {
 
 #[cfg(not(any(target_os = "ios", target_os = "android", wayland_only)))]
 impl Backend for arboard::Clipboard {
+    // shortcut: arboard allocates macOS text first, replace with a bounded native read after Mac qualification.
+    #[cfg(target_os = "macos")]
+    fn bounded_text(&mut self, _primary: bool, cap: usize) -> plain::Outcome {
+        use plain::Outcome;
+        match self.get_text() {
+            Ok(text) => plain::decode(std::io::Cursor::new(text), cap),
+            // No window server: `general_pasteboard` is None rather than a nil pasteboard.
+            Err(arboard::Error::ContentNotAvailable) => general_pasteboard()
+                .map_or(Outcome::HostFailure, |pb| plain::missing_text(pb.pasteboardItems().map_or(0, |items| items.len()))),
+            Err(arboard::Error::ConversionFailure) => Outcome::InvalidUtf8,
+            Err(_) => Outcome::HostFailure,
+        }
+    }
     fn write(&mut self, copy: &ClipboardWrite) -> Result<(), String> { write(self, copy) }
     fn write_offer(&mut self, offer: &ClipboardOffer, secret: bool) -> Result<(), String> {
         #[cfg(target_os = "macos")]

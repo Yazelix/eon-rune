@@ -350,6 +350,8 @@ fn reply_no_clipboard(request: Request) {
         Request::ReadPrimaryDirect { reply } => { reply.send(None).ok(); }
         #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
         Request::SupersedeWrite => {}
+        // Dropped, the completion reports `HostFailure`.
+        Request::Plain(operation) => drop(operation),
         Request::Clear(_) | Request::Shutdown | Request::Wake => {}
     }
 }

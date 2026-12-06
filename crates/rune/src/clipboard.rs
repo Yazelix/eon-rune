@@ -60,6 +60,8 @@ mod macos;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod plain;
+#[cfg(not(target_arch = "wasm32"))]
 mod worker;
 #[cfg(target_os = "linux")]
 mod primary;
@@ -369,6 +371,9 @@ enum Request {
     ReadPrimaryFormat { id: u64, mime: String, reply: mpsc::Sender<Reply>, wake: Waker },
     #[cfg(any(target_os = "linux", test))]
     ReadPrimaryFormatDirect { mime: String, reply: mpsc::Sender<Option<Vec<u8>>> },
+    /// A `clipboard::plain` read or write, completed in queue order.
+    #[cfg(not(target_arch = "wasm32"))]
+    Plain(plain::Operation),
 }
 impl Purpose {
     fn paste(rt: &crate::runtime::RuntimeCore, target: Option<String>) -> Self {
@@ -568,6 +573,12 @@ trait Backend {
     }
     fn primary_text(&mut self) -> Option<String> { None }
     fn read_primary_format(&mut self, _mime: &str) -> Option<Vec<u8>> { None }
+    /// `plain::write_text` to the primary selection.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_primary(&mut self, _text: String) -> Result<(), String> { Err("no primary selection".into()) }
+    /// `plain::read_text`: the offered text, at most `cap` bytes.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn bounded_text(&mut self, _primary: bool, _cap: usize) -> plain::Outcome { plain::Outcome::Unsupported }
     fn revision(&self) -> Option<u64>;
     fn clear(&mut self) -> Result<(), String>;
     /// True when `revision()` alone proves whether the clipboard still holds our last write
@@ -694,6 +705,8 @@ impl Core {
             #[cfg(any(target_os = "linux", test))]
             Request::ReadPrimaryFormatDirect { mime, reply } => { reply.send(cb.read_primary_format(&mime)).ok(); }
             #[cfg(not(target_arch = "wasm32"))]
+            Request::Plain(operation) => operation.run(self, cb),
+            #[cfg(not(target_arch = "wasm32"))]
             Request::Shutdown => self.fire_active_lost(),
             #[cfg(not(target_arch = "wasm32"))]
             Request::Wake => {},
@@ -726,32 +739,38 @@ impl Core {
         Some(reply)
     }
 
-    fn write<B: Backend>(&mut self, cb: &mut B, mut copy: ClipboardWrite, notify: Option<Notify>, steps: &dyn WriteSteps) {
+    fn write<B: Backend>(&mut self, cb: &mut B, copy: ClipboardWrite, notify: Option<Notify>, steps: &dyn WriteSteps) {
+        drop(self.try_write(cb, copy, notify, steps));
+    }
+
+    /// `write`, reporting whether the clipboard took it (`plain::write_text` answers with it).
+    fn try_write<B: Backend>(&mut self, cb: &mut B, mut copy: ClipboardWrite, notify: Option<Notify>, steps: &dyn WriteSteps) -> Result<(), String> {
         let copy_reply = copy.copy_reply.take();
         if copy.stamp.as_ref().is_some_and(|s| s.superseded(cb.revision(), self.last_own_revision)) {
             copy.fire_lost();
             if let Some(r) = copy_reply { r.send(Err(CopyImageError::Superseded)); }
-            return;
+            return Err(CopyImageError::Superseded.to_string());
         }
         let rev_before_encode = cb.revision();
         let had_image = copy.image.is_some();
         if had_image {
             steps.encoding();
             if let Err(err) = copy.encode_image() {
+                let error = err.to_string();
                 if let Some(r) = copy_reply { r.send(Err(err)); }
-                return;
+                return Err(error);
             }
             let changed_during_encode = rev_before_encode.is_some_and(|before| cb.revision().is_some_and(|now| now != before));
             if changed_during_encode || copy.stamp.as_ref().is_some_and(|s| s.superseded(cb.revision(), self.last_own_revision)) {
                 if let Some(r) = copy_reply { r.send(Err(CopyImageError::Superseded)); }
-                return;
+                return Err(CopyImageError::Superseded.to_string());
             }
         }
         let slot = copy.slot().cloned();
         let notify = notify.filter(|_| slot.is_some());
         if slot.as_ref().is_some_and(|s| s.cancelled()) {
             if let Some(r) = copy_reply { r.send(Err(CopyImageError::Superseded)); }
-            return; // `Unwritten` settles it as cleared.
+            return Ok(()); // `Unwritten` settles it as cleared.
         }
         let managed_lost = (!cb.handles_own_lost_notice())
             .then(|| copy.offer.as_mut().and_then(ClipboardOffer::take_lost_notice))
@@ -764,9 +783,9 @@ impl Core {
             if let Some(n) = managed_lost { n.fire(); }
             copy.fire_lost();
             if let Some(r) = copy_reply { r.send(Err(CopyImageError::Failed(error.clone()))); }
-            if let Some(s) = &slot { s.set(SecretState::Failed(error)); }
+            if let Some(s) = &slot { s.set(SecretState::Failed(error.clone())); }
             if let Some(n) = &notify { n.send(); }
-            return;
+            return Err(error);
         }
         self.fire_active_lost();
         if let Some(r) = copy_reply { r.send(Ok(())); }
@@ -797,6 +816,7 @@ impl Core {
             self.apply(cb, HoldEvent::Written { slot: slot.clone(), notify, due, revision: rev, print });
             if slot.cancelled() { self.clear(cb, Some(&slot)); }
         }
+        Ok(())
     }
 
     /// Steps the hold and carries its effects out, in order.
