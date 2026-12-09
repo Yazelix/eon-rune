@@ -17,8 +17,6 @@ mod overlay_soak;
 mod secondary_window;
 mod self_resize;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-mod wayland_close_request;
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 mod wayland_display_queue;
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 mod wayland_window_geometry;
@@ -87,13 +85,6 @@ fn main() {
             gui_only: true,
             skip_message: "accessibility_windows: skipped (set RUNE_GUI_TESTS=1 in a desktop session)",
             run: accessibility_windows::main,
-        },
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
-        Suite {
-            name: "wayland_close_request",
-            gui_only: true,
-            skip_message: "wayland_close_request: skipped (run by fork-sync/native/close-request.py)",
-            run: wayland_close_request::main,
         },
         #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
         Suite {
