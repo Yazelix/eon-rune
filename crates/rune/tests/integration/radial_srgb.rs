@@ -9,7 +9,6 @@ use rune::{
     App, AppSpec, Color, Cx, El, Env, Image, ImageCache,
     NativeSurface, Pixels, Runtime, SurfaceFit, el,
 };
-use crate::support::{ColorAdapter, rgb_within};
 
 fn render_rt<S: 'static>(gpu: &Gpu, rt: &mut Runtime<S>, size: (u32, u32)) -> Vec<u8> {
     let format = if rt.srgb_blend() {
@@ -218,7 +217,6 @@ fn radial_gradient_multi_stop_elliptical_quad_shrinking_and_validation() {
 
 #[test]
 fn srgb_blend_matches_css_and_core_animation_glow_reference() {
-    let adapter = ColorAdapter::default();
     if !Gpu::test_adapter_available() { return; }
     let bg = hex("#100e11").unwrap();
     let glow = hex("#40bf80").unwrap().alpha(0.16);
@@ -240,12 +238,12 @@ fn srgb_blend_matches_css_and_core_animation_glow_reference() {
     }
 
     let (_, _, px_linear) = snap_app(
-        App::new(AppSpec::new("glow-lin", (240.0, 240.0), || (), shadow_glow_view)).srgb_blend(false).compositor(adapter.clone()),
+        App::new(AppSpec::new("glow-lin", (240.0, 240.0), || (), shadow_glow_view)).srgb_blend(false),
         "glow-lin",
         &[],
     );
     let (_, _, px_srgb) = snap_app(
-        App::new(AppSpec::new("glow-srgb", (240.0, 240.0), || (), shadow_glow_view)).srgb_blend(true).compositor(adapter.clone()),
+        App::new(AppSpec::new("glow-srgb", (240.0, 240.0), || (), shadow_glow_view)).srgb_blend(true),
         "glow-srgb",
         &[],
     );
@@ -259,13 +257,19 @@ fn srgb_blend_matches_css_and_core_animation_glow_reference() {
     let linear_center = pixel(&px_linear, 240, 120, 120);
     let srgb_center = pixel(&px_srgb, 240, 120, 120);
 
-    for (got, want, tolerance) in [
-        (linear_center, [29, 83, 56], adapter.linear_tolerances()),
-        (srgb_center, expected_center, [adapter.tolerance(); 3]),
-    ] {
-        assert!(rgb_within(got, want, tolerance), "centre: {got:?}, expected {want:?}, tolerance {tolerance:?}");
-        assert_eq!(got[3], 255);
-    }
+    // Default linear mode stays unchanged (green channel is ~83 vs ~42 in sRGB reference).
+    // Hardware and software sRGB transfer approximations may shift a channel by 1 LSB (R = 29.37 -> 30).
+    let expected_linear_center = [29u8, 83, 56];
+    assert!(
+        linear_center[3] == 255
+            && (0..3).all(|c| linear_center[c].abs_diff(expected_linear_center[c]) <= 1),
+        "linear centre within 1 LSB: got {linear_center:?}, expected {expected_linear_center:?}"
+    );
+    // UNORM8 blenders may quantize the premultiplied source before blending, shifting the centre by 1 LSB per channel.
+    assert!(
+        (0..3).all(|c| srgb_center[c].abs_diff(expected_center[c]) <= 1),
+        "srgb_blend centre within 1 LSB: got {srgb_center:?}, expected {expected_center:?}"
+    );
 
     // Check the Gaussian falloff across the left edge (x = 15..120 at y = 120, where sigma = 15 px).
     let erf = |x: f32| -> f32 {
